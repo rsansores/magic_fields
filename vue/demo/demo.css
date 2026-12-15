@@ -1,0 +1,90 @@
+/* The demo's own look: the package has none. */
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1d2733;
+  background: #f6f7f9;
+}
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1.5rem;
+}
+header p {
+  max-width: 48rem;
+}
+section {
+  background: #fff;
+  border: 1px solid #dde2e8;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+button[aria-pressed='true'] {
+  background: #1d2733;
+  color: #fff;
+}
+.row {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.35rem 0;
+}
+.row .problem {
+  grid-column: 2;
+}
+.problem {
+  color: #b42318;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+[aria-invalid='true'] {
+  outline: 2px solid #f04438;
+}
+.table {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid #eef0f3;
+  white-space: nowrap;
+}
+[data-empty] {
+  color: #98a2b3;
+}
+pre {
+  background: #f6f7f9;
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+.mf-signature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.mf-signature-canvas {
+  width: 100%;
+  max-width: 32rem;
+  height: 10rem;
+  border: 1px solid #c3cad4;
+  border-radius: 6px;
+}
+.mf-signature[data-state='signed'] .mf-signature-canvas {
+  border-color: #12b76a;
+}

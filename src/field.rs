@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -48,11 +49,38 @@ pub const PATTERN_SIZE_LIMIT: usize = 256 * 1024;
 /// assert!(plate.validate(Some(&Value::Text("ABC-123".into())), None).is_ok());
 /// assert!(plate.validate(None, None).is_err());
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+///
+/// JSON writes it as its id, key and whether it is required, beside its
+/// rules tagged by type — what an application hands a form that checks a
+/// value before it is sent (the Vue package does, rule for rule):
+///
+/// ```
+/// use magic_fields::{Field, Rules};
+/// use uuid::Uuid;
+///
+/// let plate = Field::new(Uuid::nil(), "plate", Rules::text(10)).required(true);
+/// let json = serde_json::to_string(&plate).unwrap();
+/// assert_eq!(
+///     json,
+///     r#"{"id":"00000000-0000-0000-0000-000000000000","key":"plate","required":true,"type":"text","max_length":10}"#,
+/// );
+/// assert_eq!(serde_json::from_str::<Field>(&json).unwrap(), plate);
+/// ```
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Field {
+    /// Its id: the key of its row in the application's definitions.
+    #[cfg_attr(test, ts(type = "string"))]
     id: Uuid,
+    /// The name a refusal and an integration know it by.
     key: String,
+    /// Whether a record may not be without a value for it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     required: bool,
+    /// The rules of its type, tagged by it.
+    #[serde(flatten)]
+    #[cfg_attr(test, ts(flatten))]
     rules: Rules,
 }
 
@@ -248,34 +276,75 @@ impl Field {
 /// let price = Rules::Decimal { min: Some(0.into()), max: None, scale: Some(2) };
 /// assert_eq!(price.field_type(), FieldType::Decimal);
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+///
+/// JSON writes them tagged by the type, as a [`Value`] is, each bound left
+/// out when there is none, and each bound written as a value of the type
+/// is (a decimal as a string, a date as `YYYY-MM-DD`, a moment as RFC
+/// 3339):
+///
+/// ```
+/// use magic_fields::Rules;
+///
+/// let price = Rules::Decimal { min: Some(0.into()), max: None, scale: Some(2) };
+/// assert_eq!(
+///     serde_json::to_string(&price).unwrap(),
+///     r#"{"type":"decimal","min":"0","scale":2}"#,
+/// );
+/// ```
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldRules"))]
 #[non_exhaustive]
 pub enum Rules {
     /// Text.
     Text {
         /// The fewest characters it may have.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         min_length: Option<u32>,
         /// The most characters it may have.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         max_length: Option<u32>,
         /// What it must match, somewhere in it unless the pattern is
         /// anchored (`^…$`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         pattern: Option<Pattern>,
     },
     /// A whole number.
     Integer {
         /// The smallest it may be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         min: Option<i64>,
         /// The largest it may be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         max: Option<i64>,
     },
     /// A decimal number.
     Decimal {
         /// The smallest it may be.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::value::decimal::option"
+        )]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         min: Option<Decimal>,
         /// The largest it may be.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::value::decimal::option"
+        )]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         max: Option<Decimal>,
         /// The most digits it may have after the point, trailing zeros not
         /// counted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         scale: Option<u32>,
     },
     /// Yes or no.
@@ -283,15 +352,40 @@ pub enum Rules {
     /// A calendar date.
     Date {
         /// The earliest it may be.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::value::date::option"
+        )]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         min: Option<Date>,
         /// The latest it may be.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::value::date::option"
+        )]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         max: Option<Date>,
     },
     /// A moment.
+    #[serde(rename = "datetime")]
     DateTime {
         /// The earliest it may be.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "time::serde::rfc3339::option"
+        )]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         min: Option<OffsetDateTime>,
         /// The latest it may be.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "time::serde::rfc3339::option"
+        )]
+        #[cfg_attr(test, ts(optional, type = "string"))]
         max: Option<OffsetDateTime>,
     },
     /// An email address: something, an `@`, and a host with a dot, with no
@@ -310,9 +404,13 @@ pub enum Rules {
         /// The options of the field, archived ones included.
         options: Vec<Choice>,
         /// The fewest it may hold.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         min: Option<u32>,
         /// The most it may hold, never more than
         /// [`MAX_CHOICES`](crate::MAX_CHOICES).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
         max: Option<u32>,
     },
     /// A row of the kind of reference `kind`.
@@ -399,10 +497,20 @@ impl Rules {
 ///
 /// assert!(Choice::archived(Uuid::nil()).is_archived());
 /// assert!(!Choice::new(Uuid::nil()).is_archived());
+/// assert_eq!(
+///     serde_json::to_string(&Choice::archived(Uuid::nil())).unwrap(),
+///     r#"{"id":"00000000-0000-0000-0000-000000000000","archived":true}"#,
+/// );
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldChoice"))]
 pub struct Choice {
+    /// Its id: the key of its row in the application's options.
+    #[cfg_attr(test, ts(type = "string"))]
     id: Uuid,
+    /// Whether it is offered for no new value.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     archived: bool,
 }
 
@@ -448,7 +556,18 @@ impl Choice {
 /// assert_eq!(plate.as_str(), "^[A-Z]{3}-[0-9]{3}$");
 /// assert!(Pattern::new("(").is_err());
 /// ```
-#[derive(Clone, Debug)]
+///
+/// JSON writes it as written, and reads it compiling it:
+///
+/// ```
+/// use magic_fields::Pattern;
+///
+/// let plate: Pattern = serde_json::from_str(r#""^[A-Z]{3}$""#).unwrap();
+/// assert_eq!(serde_json::to_string(&plate).unwrap(), r#""^[A-Z]{3}$""#);
+/// assert!(serde_json::from_str::<Pattern>(r#""(""#).is_err());
+/// ```
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
 pub struct Pattern {
     regex: Arc<regex::Regex>,
 }
@@ -479,6 +598,20 @@ impl Pattern {
     /// Whether `text` matches it.
     pub fn is_match(&self, text: &str) -> bool {
         self.regex.is_match(text)
+    }
+}
+
+impl From<Pattern> for String {
+    fn from(pattern: Pattern) -> Self {
+        pattern.as_str().to_owned()
+    }
+}
+
+impl TryFrom<String> for Pattern {
+    type Error = PatternError;
+
+    fn try_from(source: String) -> Result<Self, Self::Error> {
+        Self::new(&source)
     }
 }
 

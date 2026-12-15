@@ -41,6 +41,27 @@ the difference before committing it. The README's Rust blocks are doctests
 (`ReadmeDoctests` in `src/lib.rs`), so an example that no longer compiles
 fails the suite.
 
+## The Vue package's contract
+
+The Vue package (`vue/`) reads what the crate serializes and checks a value
+as the crate does. `src/contract_tests.rs` writes both halves of that
+contract into `vue/src/core/contract/`: `types.ts`, the package's types,
+generated from the crate's with [ts-rs](https://docs.rs/ts-rs) (a test-only
+dependency), and the fixtures — a definition and a value of every type, the
+crate's limits, and the crate's verdict on every case of a table that
+breaks each rule on both sides of each bound (`verdicts.ts`). The package's
+type-check holds the fixtures to the types, and its tests run its own
+validation over every case and expect the crate's verdict, refusal for
+refusal. A change on either side fails the other;
+`UPDATE_CONTRACT=1 cargo test --lib` writes the contract anew.
+
+```sh
+cd vue
+pnpm install
+pnpm test && pnpm type-check && pnpm lint && pnpm knip
+pnpm dev   # the demo, at http://localhost:5199
+```
+
 ## The public API
 
 What a caller can name is listed in `public-api/all-features.txt`, and CI
@@ -77,5 +98,9 @@ no network; it needs [lychee](https://lychee.cli.rs).
   what `utoipa` adds is never what the rest needs.
 - **public-api** — the API against `public-api/`.
 - **msrv** — the crate builds on Rust 1.88.
+- **vue** — the package formatted, linted, type-checked (its fixtures
+  against the generated types), every export used (`knip`), tested, packed
+  and read as npm and TypeScript read it (`publint`, `attw`), and its demo
+  built.
 - **links** — every link into the repository resolves.
 - **package** — `cargo package`, the tarball built as crates.io will.

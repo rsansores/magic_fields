@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-demo
+coverage
+*.tsbuildinfo
+# Copied from the repository root when packed.
+LICENSE-MIT
+LICENSE-APACHE

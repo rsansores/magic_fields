@@ -120,6 +120,7 @@ pub const MAX_DATETIME: OffsetDateTime = time::macros::datetime!(9999-12-31 23:5
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldType, description = "The type of a custom field: what its values are."))]
 #[non_exhaustive]
 pub enum FieldType {
@@ -186,6 +187,7 @@ impl std::fmt::Display for FieldType {
 /// assert_eq!(signer.kind(), "user");
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldReference"))]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldReference, description = "A row of a kind the application declares: a file, a person, a record of its own."))]
 pub struct Reference {
     /// The kind, as the application declared it.
@@ -195,6 +197,7 @@ pub struct Reference {
     )]
     kind: String,
     /// The key of the row referenced.
+    #[cfg_attr(test, ts(type = "string"))]
     id: Uuid,
 }
 
@@ -235,6 +238,7 @@ impl Reference {
 /// ```
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldValue"))]
 #[non_exhaustive]
 pub enum Value {
     /// A text.
@@ -243,23 +247,23 @@ pub enum Value {
     Integer(i64),
     /// A decimal number.
     #[serde(with = "decimal")]
-    Decimal(Decimal),
+    Decimal(#[cfg_attr(test, ts(type = "string"))] Decimal),
     /// Yes or no.
     Boolean(bool),
     /// A calendar date.
     #[serde(with = "date")]
-    Date(Date),
+    Date(#[cfg_attr(test, ts(type = "string"))] Date),
     /// A moment, to the microsecond.
     #[serde(rename = "datetime", with = "time::serde::rfc3339")]
-    DateTime(OffsetDateTime),
+    DateTime(#[cfg_attr(test, ts(type = "string"))] OffsetDateTime),
     /// An email address.
     Email(String),
     /// A phone number.
     Phone(String),
     /// The id of the option chosen.
-    Choice(Uuid),
+    Choice(#[cfg_attr(test, ts(type = "string"))] Uuid),
     /// The ids of the options chosen, in their order.
-    MultiChoice(Vec<Uuid>),
+    MultiChoice(#[cfg_attr(test, ts(type = "Array<string>"))] Vec<Uuid>),
     /// A row of a table the application declared.
     Reference(Reference),
 }
@@ -289,15 +293,39 @@ impl Value {
     }
 }
 
-mod decimal {
+pub(crate) mod decimal {
     use rust_decimal::Decimal;
     use serde::{de, Deserialize, Deserializer, Serializer};
 
-    pub(super) fn serialize<S: Serializer>(value: &Decimal, s: S) -> Result<S::Ok, S::Error> {
+    /// A bound that may be left out, written as a value is.
+    pub(crate) mod option {
+        use rust_decimal::Decimal;
+        use serde::{Deserialize, Deserializer, Serializer};
+
+        pub(crate) fn serialize<S: Serializer>(
+            value: &Option<Decimal>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(value) => super::serialize(value, s),
+                None => s.serialize_none(),
+            }
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Option<Decimal>, D::Error> {
+            #[derive(Deserialize)]
+            struct Bound(#[serde(with = "super")] Decimal);
+            Ok(Option::<Bound>::deserialize(d)?.map(|Bound(value)| value))
+        }
+    }
+
+    pub(crate) fn serialize<S: Serializer>(value: &Decimal, s: S) -> Result<S::Ok, S::Error> {
         s.collect_str(value)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Decimal, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Decimal, D::Error> {
         let text = <std::borrow::Cow<'de, str>>::deserialize(d)?;
         parse(&text).ok_or_else(|| {
             de::Error::invalid_value(de::Unexpected::Str(&text), &"a decimal such as -12.50")
@@ -317,18 +345,42 @@ mod decimal {
     }
 }
 
-mod date {
+pub(crate) mod date {
     use serde::{de, Deserialize, Deserializer, Serializer};
     use time::{format_description::FormatItem, macros::format_description, Date};
 
+    /// A bound that may be left out, written as a value is.
+    pub(crate) mod option {
+        use serde::{Deserialize, Deserializer, Serializer};
+        use time::Date;
+
+        pub(crate) fn serialize<S: Serializer>(
+            value: &Option<Date>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(value) => super::serialize(value, s),
+                None => s.serialize_none(),
+            }
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Option<Date>, D::Error> {
+            #[derive(Deserialize)]
+            struct Bound(#[serde(with = "super")] Date);
+            Ok(Option::<Bound>::deserialize(d)?.map(|Bound(value)| value))
+        }
+    }
+
     const FORMAT: &[FormatItem<'static>] = format_description!("[year]-[month]-[day]");
 
-    pub(super) fn serialize<S: Serializer>(value: &Date, s: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(value: &Date, s: S) -> Result<S::Ok, S::Error> {
         let text = value.format(FORMAT).map_err(serde::ser::Error::custom)?;
         s.serialize_str(&text)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Date, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Date, D::Error> {
         let text = <std::borrow::Cow<'de, str>>::deserialize(d)?;
         Date::parse(&text, FORMAT).map_err(|_| {
             de::Error::invalid_value(de::Unexpected::Str(&text), &"a date such as 2026-12-15")

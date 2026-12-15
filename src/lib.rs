@@ -71,6 +71,8 @@
 
 #![deny(missing_docs)]
 
+#[cfg(test)]
+mod contract_tests;
 mod error;
 mod field;
 #[cfg(feature = "utoipa")]

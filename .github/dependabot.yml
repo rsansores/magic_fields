@@ -19,3 +19,9 @@ updates:
     ignore:
       - dependency-name: sqlx
         versions: [">= 0.9"]
+  - package-ecosystem: npm
+    directory: /vue
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
