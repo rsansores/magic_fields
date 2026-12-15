@@ -23,9 +23,9 @@ cargo test --all-features
 cargo run --example trucks
 ```
 
-`tests/schema.rs` reads what `magic_fields_create_values` creates from the
-catalogue; `tests/values.rs` reads and writes both hosts' values;
-`tests/plans.rs` seeds a table and holds the plan of a listing filtered by
+`tests/it/schema.rs` reads what `magic_fields_create_values` creates from the
+catalogue; `tests/it/values.rs` reads and writes both hosts' values;
+`tests/it/plans.rs` seeds a table and holds the plan of a listing filtered by
 a field of each comparable type to the index of that type, and that of a
 filtered page sorted by a field to the table's primary key (a sort's `LEFT
 JOIN` cannot be driven by a partial index: a record with no value has no row

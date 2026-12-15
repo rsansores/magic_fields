@@ -308,11 +308,14 @@ impl Values {
             .filter(|f| matches!(f.rules(), Rules::Choice { .. } | Rules::MultiChoice { .. }))
             .cloned()
             .collect();
-        let held = self
-            .rows(conn, &choices, &[owner], true)
-            .await?
-            .remove(&owner)
-            .unwrap_or_default();
+        let held = if choices.is_empty() {
+            Record::new()
+        } else {
+            self.rows(conn, &choices, &[owner], true)
+                .await?
+                .remove(&owner)
+                .unwrap_or_default()
+        };
         let refused: Vec<Refused> = changed
             .iter()
             .filter_map(|(field, value)| field.validate(*value, held.get(&field.id())).err())
@@ -390,8 +393,8 @@ impl Values {
         Ok(())
     }
 
-    /// The field whose value a foreign key refused, found by writing the
-    /// fields one by one, in a savepoint rolled back.
+    /// Every field whose value a foreign key refused, found by writing the
+    /// fields one by one, each in a savepoint of its own, all rolled back.
     async fn locate(
         &self,
         conn: &mut PgConnection,
@@ -399,18 +402,23 @@ impl Values {
         cells: &[(&Field, Vec<Cell>)],
     ) -> Result<Option<Error>, Error> {
         let mut tx = conn.begin().await?;
+        let mut refused = Vec::new();
         for (field, cells) in cells {
-            match self.put(&mut tx, owner, &[(*field, cells.clone())]).await {
+            let mut one = tx.begin().await?;
+            match self.put(&mut one, owner, &[(*field, cells.clone())]).await {
                 Err(Error::Database(e)) if self.locatable(&e) => {
-                    tx.rollback().await?;
-                    return Ok(Some(self.refusal_of(e, field)));
+                    one.rollback().await?;
+                    match self.refusal_of(e, field) {
+                        Error::Refused(r) => refused.extend(r),
+                        other => return Err(other),
+                    }
                 }
                 Err(e) => return Err(e),
-                Ok(()) => {}
+                Ok(()) => one.commit().await?,
             }
         }
         tx.rollback().await?;
-        Ok(None)
+        Ok((!refused.is_empty()).then_some(Error::Refused(refused)))
     }
 
     fn cells(&self, field: &Field, value: Option<&Value>) -> Result<Vec<Cell>, Error> {

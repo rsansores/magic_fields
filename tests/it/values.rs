@@ -798,7 +798,15 @@ async fn the_field_a_foreign_key_refuses_is_named_among_several(pool: PgPool) {
         Field::new(ghost, "ghost", Rules::Boolean),
     ]);
     let plate_value = (plate, Some(Value::Text("ABC-123".into())));
-    let cases = [
+    let dangling = (
+        signer,
+        Some(Value::Reference(Reference::new(
+            "signed_by_one",
+            common::id(),
+        ))),
+    );
+    let gone_size = (size, Some(Value::Choice(gone)));
+    let cases: [(Vec<_>, &[&str]); 4] = [
         (
             vec![
                 plate_value.clone(),
@@ -807,37 +815,28 @@ async fn the_field_a_foreign_key_refuses_is_named_among_several(pool: PgPool) {
                     Some(Value::Reference(Reference::new("signed_by_one", t.user))),
                 ),
             ],
-            None,
+            &[],
         ),
+        (vec![plate_value.clone(), dangling.clone()], &["signer"]),
+        (vec![plate_value.clone(), gone_size.clone()], &["size"]),
         (
-            vec![
-                plate_value.clone(),
-                (
-                    signer,
-                    Some(Value::Reference(Reference::new(
-                        "signed_by_one",
-                        common::id(),
-                    ))),
-                ),
-            ],
-            Some("signer"),
-        ),
-        (
-            vec![plate_value.clone(), (size, Some(Value::Choice(gone)))],
-            Some("size"),
+            vec![plate_value.clone(), dangling, gone_size],
+            &["signer", "size"],
         ),
     ];
-    for (changes, refused_field) in cases {
+    for (changes, keys) in cases {
         let mut tx = pool.begin().await.unwrap();
         let written = values
             .write(&mut tx, &definitions, t.equipment, &changes)
             .await;
-        match refused_field {
-            None => written.unwrap(),
-            Some(key) => assert_eq!(
-                refused(written.unwrap_err()),
-                [(key.to_owned(), Rule::ReferenceNotFound)]
-            ),
+        if keys.is_empty() {
+            written.unwrap();
+        } else {
+            let expected: Vec<_> = keys
+                .iter()
+                .map(|key| ((*key).to_owned(), Rule::ReferenceNotFound))
+                .collect();
+            assert_eq!(refused(written.unwrap_err()), expected);
         }
     }
 
