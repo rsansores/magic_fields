@@ -1,8 +1,10 @@
 // A text field's pattern, as JavaScript reads it. The crate compiles it with
 // Rust's `regex`, which a browser has not. The two read classes, counts,
-// anchors and alternatives alike, but not the Perl classes: Rust's `\d`,
-// `\w` and `\s` are Unicode, JavaScript's ASCII. They are written here in
-// Unicode properties, so the browser reads them as the crate does. What has
+// anchors and alternatives alike, but not the Perl classes nor `.`: Rust's
+// `\d`, `\w` and `\s` are Unicode, JavaScript's ASCII, and Rust's `.` takes
+// every character but `\n`, where JavaScript's also refuses `\r`, U+2028 and
+// U+2029. They are written here so the browser reads them as the crate
+// does: the Perl classes in Unicode properties, `.` as `[^\n]`. What has
 // no such spelling (`\b`, `\B`, a negated `\W` inside a class, `(?i)` and
 // the other flags, look-around, which Rust refuses) is no check here: the
 // crate still checks it.
@@ -24,7 +26,7 @@ const PERL: Record<string, [string, string | null]> = {
   W: [`[^${WORD}]`, null],
 }
 
-/** `source` with Rust's Perl classes in Unicode properties, or `null` when one has no such spelling. */
+/** `source` with Rust's Perl classes in Unicode properties and its `.` as `[^\n]`, or `null` when one has no such spelling. */
 function unicodeClasses(source: string): string | null {
   let out = ''
   let inClass = false
@@ -39,6 +41,10 @@ function unicodeClasses(source: string): string | null {
         if (spelled == null) return null
         out += spelled
       } else out += c + next
+      continue
+    }
+    if (c === '.' && !inClass) {
+      out += '[^\\n]'
       continue
     }
     if (c === '[' && !inClass) inClass = true

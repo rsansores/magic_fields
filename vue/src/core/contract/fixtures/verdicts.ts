@@ -398,6 +398,76 @@ export default [
     }
   },
   {
+    "case": "a carriage return, to `.`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^a.b$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "text",
+      "value": "a\rb"
+    }
+  },
+  {
+    "case": "a line separator, to `.`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^a.b$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "text",
+      "value": "a b"
+    }
+  },
+  {
+    "case": "a new line, to `.`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^a.b$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": {
+      "field": "bare",
+      "rule": "pattern"
+    },
+    "value": {
+      "type": "text",
+      "value": "a\nb"
+    }
+  },
+  {
+    "case": "a dot in a class, to `[.]`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^a[.]b$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": {
+      "field": "bare",
+      "rule": "pattern"
+    },
+    "value": {
+      "type": "text",
+      "value": "axb"
+    }
+  },
+  {
     "case": "a text at the crate's longest",
     "field": {
       "id": "00000000-0000-0000-0000-000062617265",

@@ -276,6 +276,31 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
             Some(text("٥")),
             None,
         ),
+        // A pattern's `.` takes every character but `\n`, as Rust reads it.
+        (
+            "a carriage return, to `.`",
+            patterned(r"^a.b$"),
+            Some(text("a\rb")),
+            None,
+        ),
+        (
+            "a line separator, to `.`",
+            patterned(r"^a.b$"),
+            Some(text("a\u{2028}b")),
+            None,
+        ),
+        (
+            "a new line, to `.`",
+            patterned(r"^a.b$"),
+            Some(text("a\nb")),
+            None,
+        ),
+        (
+            "a dot in a class, to `[.]`",
+            patterned(r"^a[.]b$"),
+            Some(text("axb")),
+            None,
+        ),
         (
             "a text at the crate's longest",
             any_text.clone(),

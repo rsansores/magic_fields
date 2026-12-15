@@ -23,5 +23,8 @@ export const MAX_DATE = '9999-12-31'
 export const MIN_DATETIME = '0000-01-01T00:00:00Z'
 /** The latest moment a field holds, to the microsecond. */
 export const MAX_DATETIME = '9999-12-31T23:59:59.999999Z'
-/** The most characters a decimal is written in: 28 digits, a sign and a point. */
+/**
+ * The most characters a decimal is written in: 30, of digits, a sign and a
+ * point, with a whole part no larger than 2⁹⁶ − 1.
+ */
 export const MAX_DECIMAL_TEXT = 30

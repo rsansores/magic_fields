@@ -57,8 +57,8 @@ pub const MAX_PHONE: usize = 32;
 /// assert_eq!(refused.rule(), &Rule::TooLarge { max: Value::Integer(MAX_INTEGER) });
 /// ```
 pub const MAX_INTEGER: i64 = 9_007_199_254_740_991;
-/// The most characters a decimal is written in: 28 digits, a sign and a
-/// point.
+/// The most characters a decimal is written in: 30, of digits, a sign and a
+/// point, with a whole part no larger than 2⁹⁶ − 1.
 pub(crate) const MAX_DECIMAL_TEXT: usize = 30;
 /// The most options a multiple choice may hold, whatever its field says.
 ///

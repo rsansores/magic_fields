@@ -28,9 +28,8 @@ export const typeOf = (value: FieldValue): FieldType => value.type
  * answers. `held` is the value the record holds now: an archived option is
  * kept in a value that held it, and refused for a new one.
  *
- * A pattern is checked as JavaScript reads it, which for the patterns a
- * form is given is as the crate reads it; one JavaScript cannot read is
- * left to the crate. A value the crate would not read at all — a decimal,
+ * A pattern is checked as the crate's Rust `regex` reads it; what
+ * JavaScript cannot read so is left to the crate. A value the crate would not read at all — a decimal,
  * a date or a moment not written as it writes them, an integer with a
  * fraction — is refused as `wrong_type`: it is no value of the type.
  */
