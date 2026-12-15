@@ -1,0 +1,687 @@
+{
+  "schemas": {
+    "FieldReference": {
+      "description": "A row of a kind the application declares: a file, a person, a record of its own.",
+      "properties": {
+        "id": {
+          "description": "The key of the row referenced.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The kind, as the application declared it.",
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "FieldRefusal": {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/FieldRule",
+          "description": "The rule broken."
+        },
+        {
+          "properties": {
+            "field": {
+              "description": "The key of the field.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "A value refused for a custom field: the key of the field, and the rule the value breaks."
+    },
+    "FieldRule": {
+      "description": "A rule a value of a custom field breaks, and what it needs to be said.",
+      "oneOf": [
+        {
+          "description": "The field is required, and has no value.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "required"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The value is of another type than the field.",
+          "properties": {
+            "expected": {
+              "$ref": "#/components/schemas/FieldType",
+              "description": "The field's type."
+            },
+            "got": {
+              "$ref": "#/components/schemas/FieldType",
+              "description": "The value's."
+            },
+            "rule": {
+              "enum": [
+                "wrong_type"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "expected",
+            "got",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The value is an empty text or no option at all: no value is written\nas none.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The text has fewer characters than `min`.",
+          "properties": {
+            "min": {
+              "description": "The fewest it may have.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rule": {
+              "enum": [
+                "too_short"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "min",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The text has more characters than `max`.",
+          "properties": {
+            "max": {
+              "description": "The most it may have.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rule": {
+              "enum": [
+                "too_long"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "max",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The text does not match the field's pattern.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "pattern"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The number, date or moment is before `min`.",
+          "properties": {
+            "min": {
+              "description": "The least it may be."
+            },
+            "rule": {
+              "enum": [
+                "too_small"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "min",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The number, date or moment is after `max`.",
+          "properties": {
+            "max": {
+              "description": "The most it may be."
+            },
+            "rule": {
+              "enum": [
+                "too_large"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "max",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The decimal has more than `scale` digits after the point.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "too_many_decimals"
+              ],
+              "type": "string"
+            },
+            "scale": {
+              "description": "The most it may have.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "scale",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The moment is finer than a microsecond, which the database keeps.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "too_precise"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The text is no email address.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "not_email"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The text is no phone number.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "not_phone"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The option is none of the field's.",
+          "properties": {
+            "id": {
+              "description": "The option.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "rule": {
+              "enum": [
+                "unknown_choice"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The option is archived, and the record did not hold it.",
+          "properties": {
+            "id": {
+              "description": "The option.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "rule": {
+              "enum": [
+                "archived_choice"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The option is chosen twice.",
+          "properties": {
+            "id": {
+              "description": "The option.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "rule": {
+              "enum": [
+                "repeated_choice"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Fewer options are chosen than `min`.",
+          "properties": {
+            "min": {
+              "description": "The fewest it may hold.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rule": {
+              "enum": [
+                "too_few_choices"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "min",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "More options are chosen than `max`.",
+          "properties": {
+            "max": {
+              "description": "The most it may hold.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rule": {
+              "enum": [
+                "too_many_choices"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "max",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The reference is of another kind than the field's.",
+          "properties": {
+            "expected": {
+              "description": "The field's kind.",
+              "maxLength": 40,
+              "type": "string"
+            },
+            "rule": {
+              "enum": [
+                "reference_kind"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "expected",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The row referenced is not there (the foreign key said so when the\nvalue was written).",
+          "properties": {
+            "rule": {
+              "enum": [
+                "reference_not_found"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FieldType": {
+      "description": "The type of a custom field: what its values are.",
+      "enum": [
+        "text",
+        "integer",
+        "decimal",
+        "boolean",
+        "date",
+        "datetime",
+        "email",
+        "phone",
+        "choice",
+        "multi_choice",
+        "reference"
+      ],
+      "type": "string"
+    },
+    "FieldValue": {
+      "description": "The value a record holds for a custom field, tagged with the field's type.",
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "description": "A text.",
+          "properties": {
+            "type": {
+              "enum": [
+                "text"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A whole number.",
+          "properties": {
+            "type": {
+              "enum": [
+                "integer"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "format": "int64",
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A decimal number, written as a string so that no digit is lost.",
+          "properties": {
+            "type": {
+              "enum": [
+                "decimal"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 30,
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Yes or no.",
+          "properties": {
+            "type": {
+              "enum": [
+                "boolean"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A calendar date.",
+          "properties": {
+            "type": {
+              "enum": [
+                "date"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A moment, to the microsecond.",
+          "properties": {
+            "type": {
+              "enum": [
+                "datetime"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "An email address.",
+          "properties": {
+            "type": {
+              "enum": [
+                "email"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 254,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A phone number.",
+          "properties": {
+            "type": {
+              "enum": [
+                "phone"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 32,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The id of the option chosen.",
+          "properties": {
+            "type": {
+              "enum": [
+                "choice"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The ids of the options chosen, in their order.",
+          "properties": {
+            "type": {
+              "enum": [
+                "multi_choice"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A row of a kind the application declares.",
+          "properties": {
+            "type": {
+              "enum": [
+                "reference"
+              ],
+              "type": "string"
+            },
+            "value": {
+              "description": "A row of a kind the application declares: a file, a person, a record of its own.",
+              "properties": {
+                "id": {
+                  "description": "The key of the row referenced.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The kind, as the application declared it.",
+                  "maxLength": 40,
+                  "pattern": "^[a-z][a-z0-9_]*$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  }
+}

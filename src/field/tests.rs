@@ -1,0 +1,472 @@
+use rust_decimal::Decimal;
+use time::macros::{date, datetime};
+use uuid::Uuid;
+
+use super::*;
+use crate::Reference;
+
+const A: Uuid = Uuid::from_u128(1);
+const B: Uuid = Uuid::from_u128(2);
+const OLD: Uuid = Uuid::from_u128(3);
+
+fn field(rules: Rules) -> Field {
+    Field::new(Uuid::nil(), "the_key", rules)
+}
+
+/// The rule `value` breaks, held to name the field.
+fn broken(field: &Field, value: Value) -> Rule {
+    let refused = field.validate(Some(&value), None).expect_err("refused");
+    assert_eq!(refused.field(), "the_key");
+    refused.rule().clone()
+}
+
+fn ok(field: &Field, value: Value) {
+    field.validate(Some(&value), None).expect("accepted");
+}
+
+fn text(s: &str) -> Value {
+    Value::Text(s.into())
+}
+
+fn dec(s: &str) -> Value {
+    Value::Decimal(s.parse().unwrap())
+}
+
+#[test]
+fn a_required_field_refuses_no_value_and_another_takes_it() {
+    let f = field(Rules::Boolean).required(true);
+    assert_eq!(f.validate(None, None).unwrap_err().rule(), &Rule::Required);
+    assert_eq!(f.validate(None, None).unwrap_err().field(), "the_key");
+    assert!(field(Rules::Boolean).validate(None, None).is_ok());
+    assert!(f.is_required() && !field(Rules::Boolean).is_required());
+}
+
+#[test]
+fn a_value_of_another_type_is_refused_by_both_types() {
+    let f = field(Rules::integer());
+    assert_eq!(
+        broken(&f, text("1")),
+        Rule::WrongType {
+            expected: FieldType::Integer,
+            got: FieldType::Text
+        }
+    );
+    assert_eq!(
+        broken(&field(Rules::Email), text("a@b.c")),
+        Rule::WrongType {
+            expected: FieldType::Email,
+            got: FieldType::Text
+        }
+    );
+    assert_eq!(
+        broken(
+            &field(Rules::choice([Choice::new(A)])),
+            Value::MultiChoice(vec![A])
+        ),
+        Rule::WrongType {
+            expected: FieldType::Choice,
+            got: FieldType::MultiChoice
+        }
+    );
+}
+
+#[test]
+fn a_text_is_held_to_its_lengths_at_their_boundaries() {
+    let f = field(Rules::Text {
+        min_length: Some(2),
+        max_length: Some(4),
+        pattern: None,
+    });
+    assert_eq!(broken(&f, text("a")), Rule::TooShort { min: 2 });
+    ok(&f, text("ab"));
+    ok(&f, text("abcd"));
+    assert_eq!(broken(&f, text("abcde")), Rule::TooLong { max: 4 });
+    ok(&f, text("ñáéí"));
+    assert_eq!(
+        broken(&f, text("")),
+        Rule::Empty,
+        "no value is none, not an empty text"
+    );
+}
+
+#[test]
+fn no_text_is_longer_than_the_crates_limit() {
+    let f = field(Rules::Text {
+        min_length: None,
+        max_length: None,
+        pattern: None,
+    });
+    ok(&f, text(&"x".repeat(MAX_TEXT)));
+    assert_eq!(
+        broken(&f, text(&"x".repeat(MAX_TEXT + 1))),
+        Rule::TooLong {
+            max: MAX_TEXT as u32
+        }
+    );
+    let f = field(Rules::text(10_000));
+    assert_eq!(
+        broken(&f, text(&"x".repeat(MAX_TEXT + 1))),
+        Rule::TooLong {
+            max: MAX_TEXT as u32
+        }
+    );
+}
+
+#[test]
+fn a_text_matches_its_pattern() {
+    let pattern = Pattern::new("^[A-Z]{3}-[0-9]{3}$").unwrap();
+    let f = field(Rules::Text {
+        min_length: None,
+        max_length: Some(10),
+        pattern: Some(pattern),
+    });
+    ok(&f, text("ABC-123"));
+    assert_eq!(broken(&f, text("abc-123")), Rule::Pattern);
+    let unanchored = Pattern::new("[0-9]").unwrap();
+    let f = field(Rules::Text {
+        min_length: None,
+        max_length: Some(10),
+        pattern: Some(unanchored),
+    });
+    ok(&f, text("a1b"));
+}
+
+#[test]
+fn a_pattern_is_bounded() {
+    assert_eq!(
+        Pattern::new(&"a".repeat(MAX_PATTERN + 1)).unwrap_err(),
+        PatternError::TooLong
+    );
+    assert!(Pattern::new(&"a".repeat(MAX_PATTERN)).is_ok());
+    assert_eq!(
+        Pattern::new(r"\w{1000}\w{1000}").unwrap_err(),
+        PatternError::TooBig
+    );
+    assert!(matches!(
+        Pattern::new("(").unwrap_err(),
+        PatternError::Syntax(_)
+    ));
+    assert_eq!(Pattern::new("a+").unwrap(), Pattern::new("a+").unwrap());
+}
+
+#[test]
+fn an_integer_is_held_to_its_range_and_the_crates() {
+    let f = field(Rules::Integer {
+        min: Some(1),
+        max: Some(10),
+    });
+    assert_eq!(
+        broken(&f, Value::Integer(0)),
+        Rule::TooSmall {
+            min: Value::Integer(1)
+        }
+    );
+    ok(&f, Value::Integer(1));
+    ok(&f, Value::Integer(10));
+    assert_eq!(
+        broken(&f, Value::Integer(11)),
+        Rule::TooLarge {
+            max: Value::Integer(10)
+        }
+    );
+
+    let any = field(Rules::integer());
+    ok(&any, Value::Integer(MAX_INTEGER));
+    ok(&any, Value::Integer(-MAX_INTEGER));
+    assert_eq!(
+        broken(&any, Value::Integer(MAX_INTEGER + 1)),
+        Rule::TooLarge {
+            max: Value::Integer(MAX_INTEGER)
+        }
+    );
+    assert_eq!(
+        broken(&any, Value::Integer(i64::MIN)),
+        Rule::TooSmall {
+            min: Value::Integer(-MAX_INTEGER)
+        }
+    );
+    let wide = field(Rules::Integer {
+        min: Some(i64::MIN),
+        max: Some(i64::MAX),
+    });
+    assert_eq!(
+        broken(&wide, Value::Integer(MAX_INTEGER + 1)),
+        Rule::TooLarge {
+            max: Value::Integer(MAX_INTEGER)
+        }
+    );
+}
+
+#[test]
+fn a_decimal_is_held_to_its_range_and_scale() {
+    let f = field(Rules::Decimal {
+        min: Some(Decimal::ZERO),
+        max: Some("99.99".parse().unwrap()),
+        scale: Some(2),
+    });
+    assert_eq!(broken(&f, dec("-0.01")), Rule::TooSmall { min: dec("0") });
+    ok(&f, dec("0"));
+    ok(&f, dec("99.99"));
+    assert_eq!(broken(&f, dec("100")), Rule::TooLarge { max: dec("99.99") });
+    ok(&f, dec("1.50"));
+    ok(&f, dec("1.5000"));
+    assert_eq!(broken(&f, dec("1.505")), Rule::TooManyDecimals { scale: 2 });
+    ok(&field(Rules::decimal()), dec("-123456789.123456789"));
+}
+
+#[test]
+fn a_date_and_a_moment_are_held_to_their_range() {
+    let f = field(Rules::Date {
+        min: Some(date!(2026 - 01 - 01)),
+        max: Some(date!(2026 - 12 - 31)),
+    });
+    assert_eq!(
+        broken(&f, Value::Date(date!(2025 - 12 - 31))),
+        Rule::TooSmall {
+            min: Value::Date(date!(2026 - 01 - 01))
+        }
+    );
+    ok(&f, Value::Date(date!(2026 - 01 - 01)));
+    ok(&f, Value::Date(date!(2026 - 12 - 31)));
+    assert!(matches!(
+        broken(&f, Value::Date(date!(2027 - 01 - 01))),
+        Rule::TooLarge { .. }
+    ));
+
+    let start = datetime!(2026-12-15 09:00 UTC);
+    let f = field(Rules::DateTime {
+        min: Some(start),
+        max: None,
+    });
+    ok(&f, Value::DateTime(start));
+    ok(&f, Value::DateTime(datetime!(2026-12-15 03:00 -6)));
+    assert!(matches!(
+        broken(
+            &f,
+            Value::DateTime(datetime!(2026-12-15 08:59:59.999_999 UTC))
+        ),
+        Rule::TooSmall { .. }
+    ));
+}
+
+#[test]
+fn a_moment_is_kept_to_the_microsecond() {
+    let f = field(Rules::DateTime {
+        min: None,
+        max: None,
+    });
+    ok(
+        &f,
+        Value::DateTime(datetime!(2026-12-15 09:00:00.000_001 UTC)),
+    );
+    assert_eq!(
+        broken(
+            &f,
+            Value::DateTime(datetime!(2026-12-15 09:00:00.000_000_1 UTC))
+        ),
+        Rule::TooPrecise
+    );
+}
+
+#[test]
+fn an_email_looks_like_one() {
+    let f = field(Rules::Email);
+    ok(&f, Value::Email("ana@example.com".into()));
+    ok(&f, Value::Email("a.b+c@sub.example.mx".into()));
+    for refused in [
+        "ana",
+        "@example.com",
+        "ana@example",
+        "ana @example.com",
+        "ana@exa mple.com",
+    ] {
+        assert_eq!(
+            broken(&f, Value::Email(refused.into())),
+            Rule::NotEmail,
+            "{refused}"
+        );
+    }
+    let longest = format!("{}@example.com", "a".repeat(MAX_EMAIL - 12));
+    ok(&f, Value::Email(longest.clone()));
+    assert_eq!(
+        broken(&f, Value::Email(format!("a{longest}"))),
+        Rule::TooLong {
+            max: MAX_EMAIL as u32
+        }
+    );
+    assert_eq!(broken(&f, Value::Email(String::new())), Rule::Empty);
+}
+
+#[test]
+fn a_phone_has_seven_to_fifteen_digits() {
+    let f = field(Rules::Phone);
+    ok(&f, Value::Phone("1234567".into()));
+    ok(&f, Value::Phone("+52 (999) 123-4567".into()));
+    ok(&f, Value::Phone("123456789012345".into()));
+    assert_eq!(broken(&f, Value::Phone("123456".into())), Rule::NotPhone);
+    assert_eq!(
+        broken(&f, Value::Phone("1234567890123456".into())),
+        Rule::NotPhone
+    );
+    assert_eq!(
+        broken(&f, Value::Phone("555-CALL-NOW".into())),
+        Rule::NotPhone
+    );
+    assert_eq!(
+        broken(
+            &f,
+            Value::Phone(format!("{}1234567", " ".repeat(MAX_PHONE)))
+        ),
+        Rule::TooLong {
+            max: MAX_PHONE as u32
+        }
+    );
+}
+
+#[test]
+fn a_choice_is_one_of_the_fields_options_not_archived_unless_held() {
+    let f = field(Rules::choice([Choice::new(A), Choice::archived(OLD)]));
+    ok(&f, Value::Choice(A));
+    assert_eq!(broken(&f, Value::Choice(B)), Rule::UnknownChoice { id: B });
+    assert_eq!(
+        broken(&f, Value::Choice(OLD)),
+        Rule::ArchivedChoice { id: OLD }
+    );
+    assert!(f
+        .validate(Some(&Value::Choice(OLD)), Some(&Value::Choice(OLD)))
+        .is_ok());
+    assert_eq!(
+        f.validate(Some(&Value::Choice(OLD)), Some(&Value::Choice(A)))
+            .unwrap_err()
+            .rule(),
+        &Rule::ArchivedChoice { id: OLD }
+    );
+}
+
+#[test]
+fn a_multiple_choice_is_some_of_the_options_each_once() {
+    let options = [Choice::new(A), Choice::new(B), Choice::archived(OLD)];
+    let f = field(Rules::MultiChoice {
+        options: options.to_vec(),
+        min: Some(2),
+        max: Some(2),
+    });
+    ok(&f, Value::MultiChoice(vec![B, A]));
+    assert_eq!(
+        broken(&f, Value::MultiChoice(vec![A])),
+        Rule::TooFewChoices { min: 2 }
+    );
+    assert_eq!(
+        broken(&f, Value::MultiChoice(vec![A, B, A])),
+        Rule::TooManyChoices { max: 2 }
+    );
+    assert_eq!(broken(&f, Value::MultiChoice(vec![])), Rule::Empty);
+
+    let f = field(Rules::multi_choice(options));
+    assert_eq!(
+        broken(&f, Value::MultiChoice(vec![A, A])),
+        Rule::RepeatedChoice { id: A }
+    );
+    assert_eq!(
+        broken(&f, Value::MultiChoice(vec![A, Uuid::nil()])),
+        Rule::UnknownChoice { id: Uuid::nil() }
+    );
+    assert_eq!(
+        broken(&f, Value::MultiChoice(vec![A, OLD])),
+        Rule::ArchivedChoice { id: OLD }
+    );
+    let held = Value::MultiChoice(vec![OLD]);
+    assert!(f
+        .validate(Some(&Value::MultiChoice(vec![A, OLD])), Some(&held))
+        .is_ok());
+}
+
+#[test]
+fn no_multiple_choice_holds_more_than_the_crates_limit() {
+    let options: Vec<Choice> = (0..=MAX_CHOICES as u128)
+        .map(|i| Choice::new(Uuid::from_u128(i + 10)))
+        .collect();
+    let ids: Vec<Uuid> = options.iter().map(Choice::id).collect();
+    let f = field(Rules::MultiChoice {
+        options,
+        min: None,
+        max: Some(1000),
+    });
+    ok(&f, Value::MultiChoice(ids[..MAX_CHOICES].to_vec()));
+    assert_eq!(
+        broken(&f, Value::MultiChoice(ids)),
+        Rule::TooManyChoices {
+            max: MAX_CHOICES as u32
+        }
+    );
+}
+
+#[test]
+fn a_reference_is_of_the_fields_kind() {
+    let f = field(Rules::reference("user"));
+    ok(&f, Value::Reference(Reference::new("user", A)));
+    assert_eq!(
+        broken(&f, Value::Reference(Reference::new("file", A))),
+        Rule::ReferenceKind {
+            expected: "user".into()
+        }
+    );
+}
+
+#[test]
+fn every_type_is_its_rules() {
+    let all = [
+        (Rules::text(1), FieldType::Text),
+        (Rules::integer(), FieldType::Integer),
+        (Rules::decimal(), FieldType::Decimal),
+        (Rules::Boolean, FieldType::Boolean),
+        (
+            Rules::Date {
+                min: None,
+                max: None,
+            },
+            FieldType::Date,
+        ),
+        (
+            Rules::DateTime {
+                min: None,
+                max: None,
+            },
+            FieldType::DateTime,
+        ),
+        (Rules::Email, FieldType::Email),
+        (Rules::Phone, FieldType::Phone),
+        (Rules::choice([]), FieldType::Choice),
+        (Rules::multi_choice([]), FieldType::MultiChoice),
+        (Rules::reference("user"), FieldType::Reference),
+    ];
+    for (rules, t) in all {
+        assert_eq!(field(rules).field_type(), t);
+    }
+}
+
+#[test]
+fn a_refusal_is_written_by_its_rule() {
+    let refused = Refused::new(
+        "size",
+        Rule::TooLarge {
+            max: Value::Integer(10),
+        },
+    );
+    assert_eq!(
+        serde_json::to_value(&refused).unwrap(),
+        serde_json::json!({"field": "size", "rule": "too_large", "max": {"type": "integer", "value": 10}})
+    );
+    assert_eq!(refused.to_string(), "`size`: larger than the most allowed");
+    let refused = Refused::new(
+        "size",
+        Rule::WrongType {
+            expected: FieldType::Integer,
+            got: FieldType::Text,
+        },
+    );
+    assert_eq!(
+        serde_json::to_value(&refused).unwrap(),
+        serde_json::json!({"field": "size", "rule": "wrong_type", "expected": "integer", "got": "text"})
+    );
+}

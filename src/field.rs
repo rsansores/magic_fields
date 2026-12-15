@@ -1,0 +1,558 @@
+//! What a field is: its key, whether it is required, and the rules of its
+//! type.
+
+use std::sync::Arc;
+
+use rust_decimal::Decimal;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::value::{FieldType, MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_TEXT};
+use crate::{Refused, Rule, Value};
+
+/// The most characters a pattern's source may have.
+pub const MAX_PATTERN: usize = 1000;
+/// The most memory, in bytes, a compiled pattern may take: a pattern is
+/// written by a person using the application, and one that compiles to a
+/// huge automaton is refused rather than run.
+pub const PATTERN_SIZE_LIMIT: usize = 256 * 1024;
+
+/// A field a record may hold a value for, as the application defines it.
+///
+/// The application owns its definitions — their table, their labels, their
+/// order, their versions — and builds a `Field` of each when it reads them
+/// ([`Definitions`](crate::Definitions)). The crate needs only what checks a
+/// value and decodes a row: the field's id, its key, whether it is
+/// required, and its [`Rules`].
+///
+/// ```
+/// use magic_fields::{Field, Rules, Value};
+/// use uuid::Uuid;
+///
+/// let plate = Field::new(Uuid::nil(), "plate", Rules::text(10)).required(true);
+/// assert!(plate.validate(Some(&Value::Text("ABC-123".into())), None).is_ok());
+/// assert!(plate.validate(None, None).is_err());
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+pub struct Field {
+    id: Uuid,
+    key: String,
+    required: bool,
+    rules: Rules,
+}
+
+impl Field {
+    /// The field `id`, read by the application as `key`, not required.
+    pub fn new(id: Uuid, key: impl Into<String>, rules: Rules) -> Self {
+        Self {
+            id,
+            key: key.into(),
+            required: false,
+            rules,
+        }
+    }
+
+    /// Whether a record may not be without a value for it.
+    #[must_use]
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// Its id: the key of its row in the application's definitions.
+    pub fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// The name a refusal and an integration know it by.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// Whether a record may not be without a value for it.
+    pub fn is_required(&self) -> bool {
+        self.required
+    }
+
+    /// The rules of its type.
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
+    /// Its type.
+    pub fn field_type(&self) -> FieldType {
+        self.rules.field_type()
+    }
+
+    /// Checks `value`, the value a record is to hold for the field (`None`:
+    /// none), against its definition.
+    ///
+    /// `held` is the value the record holds now, if any: an option archived
+    /// since it was chosen is refused for a new value and kept in one the
+    /// record already held. Whether a referenced row exists is the foreign
+    /// key's to say, when the value is written
+    /// ([`Rule::ReferenceNotFound`]).
+    ///
+    /// ```
+    /// use magic_fields::{Choice, Field, Rule, Rules, Value};
+    /// use uuid::Uuid;
+    ///
+    /// let old = Uuid::from_u128(1);
+    /// let size = Field::new(Uuid::nil(), "size", Rules::choice([Choice::archived(old)]));
+    /// let chosen = Value::Choice(old);
+    ///
+    /// let refused = size.validate(Some(&chosen), None).unwrap_err();
+    /// assert_eq!(refused.field(), "size");
+    /// assert_eq!(refused.rule(), &Rule::ArchivedChoice { id: old });
+    /// assert!(size.validate(Some(&chosen), Some(&chosen)).is_ok());
+    /// ```
+    pub fn validate(&self, value: Option<&Value>, held: Option<&Value>) -> Result<(), Refused> {
+        let Some(value) = value else {
+            return if self.required {
+                Err(self.refuse(Rule::Required))
+            } else {
+                Ok(())
+            };
+        };
+        self.check(value, held).map_err(|rule| self.refuse(rule))
+    }
+
+    pub(crate) fn refuse(&self, rule: Rule) -> Refused {
+        Refused::new(self.key.clone(), rule)
+    }
+
+    fn check(&self, value: &Value, held: Option<&Value>) -> Result<(), Rule> {
+        let wrong = || Rule::WrongType {
+            expected: self.field_type(),
+            got: value.field_type(),
+        };
+        match (&self.rules, value) {
+            (
+                Rules::Text {
+                    min_length,
+                    max_length,
+                    pattern,
+                },
+                Value::Text(text),
+            ) => {
+                let length = text_length(text)?;
+                bounds_of_length(length, *min_length, *max_length)?;
+                match pattern {
+                    Some(pattern) if !pattern.regex.is_match(text) => Err(Rule::Pattern),
+                    _ => Ok(()),
+                }
+            }
+            (Rules::Integer { min, max }, Value::Integer(n)) => {
+                let min = min.map_or(-MAX_INTEGER, |min| min.max(-MAX_INTEGER));
+                let max = max.map_or(MAX_INTEGER, |max| max.min(MAX_INTEGER));
+                range(*n, Some(min), Some(max)).map_err(|bound| bound.rule(|n| Value::Integer(*n)))
+            }
+            (Rules::Decimal { min, max, scale }, Value::Decimal(n)) => {
+                if let Some(scale) = scale {
+                    if n.normalize().scale() > *scale {
+                        return Err(Rule::TooManyDecimals { scale: *scale });
+                    }
+                }
+                range(*n, *min, *max).map_err(|bound| bound.rule(|n| Value::Decimal(*n)))
+            }
+            (Rules::Boolean, Value::Boolean(_)) => Ok(()),
+            (Rules::Date { min, max }, Value::Date(d)) => {
+                range(*d, *min, *max).map_err(|bound| bound.rule(|d| Value::Date(*d)))
+            }
+            (Rules::DateTime { min, max }, Value::DateTime(t)) => {
+                if t.nanosecond() % 1000 != 0 {
+                    return Err(Rule::TooPrecise);
+                }
+                range(*t, *min, *max).map_err(|bound| bound.rule(|t| Value::DateTime(*t)))
+            }
+            (Rules::Email, Value::Email(text)) => {
+                bounds_of_length(text_length(text)?, None, Some(MAX_EMAIL as u32))?;
+                looks_like_email(text).then_some(()).ok_or(Rule::NotEmail)
+            }
+            (Rules::Phone, Value::Phone(text)) => {
+                bounds_of_length(text_length(text)?, None, Some(MAX_PHONE as u32))?;
+                looks_like_phone(text).then_some(()).ok_or(Rule::NotPhone)
+            }
+            (Rules::Choice { options }, Value::Choice(id)) => {
+                offered(options, *id, held, |held| held == &Value::Choice(*id))
+            }
+            (Rules::MultiChoice { options, min, max }, Value::MultiChoice(ids)) => {
+                if ids.is_empty() {
+                    return Err(Rule::Empty);
+                }
+                let count = ids.len() as u32;
+                let most = max.unwrap_or(MAX_CHOICES as u32).min(MAX_CHOICES as u32);
+                if count > most {
+                    return Err(Rule::TooManyChoices { max: most });
+                }
+                if let Some(min) = min.filter(|min| count < *min) {
+                    return Err(Rule::TooFewChoices { min });
+                }
+                for (i, id) in ids.iter().enumerate() {
+                    if ids[..i].contains(id) {
+                        return Err(Rule::RepeatedChoice { id: *id });
+                    }
+                    offered(
+                        options,
+                        *id,
+                        held,
+                        |held| matches!(held, Value::MultiChoice(held) if held.contains(id)),
+                    )?;
+                }
+                Ok(())
+            }
+            (Rules::Reference { kind }, Value::Reference(reference)) => {
+                if reference.kind() == kind {
+                    Ok(())
+                } else {
+                    Err(Rule::ReferenceKind {
+                        expected: kind.clone(),
+                    })
+                }
+            }
+            _ => Err(wrong()),
+        }
+    }
+}
+
+/// The rules of a field's type: what a value of it may be.
+///
+/// Each type is one variant; a bound left `None` is no bound, though no
+/// text is ever longer than [`MAX_TEXT`](crate::MAX_TEXT) characters and no
+/// integer larger than [`MAX_INTEGER`](crate::MAX_INTEGER) either way.
+///
+/// ```
+/// use magic_fields::{FieldType, Rules};
+///
+/// let price = Rules::Decimal { min: Some(0.into()), max: None, scale: Some(2) };
+/// assert_eq!(price.field_type(), FieldType::Decimal);
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Rules {
+    /// Text.
+    Text {
+        /// The fewest characters it may have.
+        min_length: Option<u32>,
+        /// The most characters it may have.
+        max_length: Option<u32>,
+        /// What it must match, somewhere in it unless the pattern is
+        /// anchored (`^…$`).
+        pattern: Option<Pattern>,
+    },
+    /// A whole number.
+    Integer {
+        /// The smallest it may be.
+        min: Option<i64>,
+        /// The largest it may be.
+        max: Option<i64>,
+    },
+    /// A decimal number.
+    Decimal {
+        /// The smallest it may be.
+        min: Option<Decimal>,
+        /// The largest it may be.
+        max: Option<Decimal>,
+        /// The most digits it may have after the point, trailing zeros not
+        /// counted.
+        scale: Option<u32>,
+    },
+    /// Yes or no.
+    Boolean,
+    /// A calendar date.
+    Date {
+        /// The earliest it may be.
+        min: Option<Date>,
+        /// The latest it may be.
+        max: Option<Date>,
+    },
+    /// A moment.
+    DateTime {
+        /// The earliest it may be.
+        min: Option<OffsetDateTime>,
+        /// The latest it may be.
+        max: Option<OffsetDateTime>,
+    },
+    /// An email address: something, an `@`, and a host with a dot, with no
+    /// space anywhere.
+    Email,
+    /// A phone number: 7 to 15 digits, and nothing else but spaces and
+    /// `+-().`.
+    Phone,
+    /// One of `options`.
+    Choice {
+        /// The options of the field, archived ones included.
+        options: Vec<Choice>,
+    },
+    /// Some of `options`, each once.
+    MultiChoice {
+        /// The options of the field, archived ones included.
+        options: Vec<Choice>,
+        /// The fewest it may hold.
+        min: Option<u32>,
+        /// The most it may hold, never more than
+        /// [`MAX_CHOICES`](crate::MAX_CHOICES).
+        max: Option<u32>,
+    },
+    /// A row of the kind of reference `kind`.
+    Reference {
+        /// The kind, as the application declared it
+        /// ([`Values::reference`](crate::Values::reference)).
+        kind: String,
+    },
+}
+
+impl Rules {
+    /// Text of at most `max_length` characters, with no other rule.
+    pub fn text(max_length: u32) -> Self {
+        Self::Text {
+            min_length: None,
+            max_length: Some(max_length),
+            pattern: None,
+        }
+    }
+
+    /// A whole number, with no bound.
+    pub fn integer() -> Self {
+        Self::Integer {
+            min: None,
+            max: None,
+        }
+    }
+
+    /// A decimal number, with no bound.
+    pub fn decimal() -> Self {
+        Self::Decimal {
+            min: None,
+            max: None,
+            scale: None,
+        }
+    }
+
+    /// One of `options`.
+    pub fn choice(options: impl IntoIterator<Item = Choice>) -> Self {
+        Self::Choice {
+            options: options.into_iter().collect(),
+        }
+    }
+
+    /// Any number of `options`, from one up.
+    pub fn multi_choice(options: impl IntoIterator<Item = Choice>) -> Self {
+        Self::MultiChoice {
+            options: options.into_iter().collect(),
+            min: None,
+            max: None,
+        }
+    }
+
+    /// A row of the kind `kind`.
+    pub fn reference(kind: impl Into<String>) -> Self {
+        Self::Reference { kind: kind.into() }
+    }
+
+    /// The type these are the rules of.
+    pub fn field_type(&self) -> FieldType {
+        match self {
+            Self::Text { .. } => FieldType::Text,
+            Self::Integer { .. } => FieldType::Integer,
+            Self::Decimal { .. } => FieldType::Decimal,
+            Self::Boolean => FieldType::Boolean,
+            Self::Date { .. } => FieldType::Date,
+            Self::DateTime { .. } => FieldType::DateTime,
+            Self::Email => FieldType::Email,
+            Self::Phone => FieldType::Phone,
+            Self::Choice { .. } => FieldType::Choice,
+            Self::MultiChoice { .. } => FieldType::MultiChoice,
+            Self::Reference { .. } => FieldType::Reference,
+        }
+    }
+}
+
+/// An option of a choice: its id, and whether it is archived — kept in the
+/// values that chose it, offered for no new one. Its label and its order
+/// are the application's.
+///
+/// ```
+/// use magic_fields::Choice;
+/// use uuid::Uuid;
+///
+/// assert!(Choice::archived(Uuid::nil()).is_archived());
+/// assert!(!Choice::new(Uuid::nil()).is_archived());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Choice {
+    id: Uuid,
+    archived: bool,
+}
+
+impl Choice {
+    /// The option `id`, offered.
+    pub fn new(id: Uuid) -> Self {
+        Self {
+            id,
+            archived: false,
+        }
+    }
+
+    /// The option `id`, archived.
+    pub fn archived(id: Uuid) -> Self {
+        Self { id, archived: true }
+    }
+
+    /// Its id: the key of its row in the application's options.
+    pub fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// Whether it is offered for no new value.
+    pub fn is_archived(&self) -> bool {
+        self.archived
+    }
+}
+
+/// A text field's pattern, compiled once, of at most
+/// [`MAX_PATTERN`](crate::MAX_PATTERN) characters and
+/// [`PATTERN_SIZE_LIMIT`](crate::PATTERN_SIZE_LIMIT) bytes compiled.
+///
+/// A pattern is the input of a person using the application, so its size
+/// is bounded; matching is linear in the text (the
+/// [`regex`](https://docs.rs/regex) crate), never backtracking. The
+/// application compiles it when it reads the definition, and keeps the
+/// field rather than compiling it again for every value.
+///
+/// ```
+/// use magic_fields::Pattern;
+///
+/// let plate = Pattern::new("^[A-Z]{3}-[0-9]{3}$").unwrap();
+/// assert_eq!(plate.as_str(), "^[A-Z]{3}-[0-9]{3}$");
+/// assert!(Pattern::new("(").is_err());
+/// ```
+#[derive(Clone, Debug)]
+pub struct Pattern {
+    regex: Arc<regex::Regex>,
+}
+
+impl Pattern {
+    /// Compiles `source`, or says why it cannot be a pattern.
+    pub fn new(source: &str) -> Result<Self, PatternError> {
+        if source.chars().count() > MAX_PATTERN {
+            return Err(PatternError::TooLong);
+        }
+        regex::RegexBuilder::new(source)
+            .size_limit(PATTERN_SIZE_LIMIT)
+            .build()
+            .map(|regex| Self {
+                regex: Arc::new(regex),
+            })
+            .map_err(|e| match e {
+                regex::Error::CompiledTooBig(_) => PatternError::TooBig,
+                e => PatternError::Syntax(e.to_string()),
+            })
+    }
+
+    /// The pattern as written.
+    pub fn as_str(&self) -> &str {
+        self.regex.as_str()
+    }
+
+    /// Whether `text` matches it.
+    pub fn is_match(&self, text: &str) -> bool {
+        self.regex.is_match(text)
+    }
+}
+
+impl PartialEq for Pattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+/// Why a text cannot be a [`Pattern`].
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum PatternError {
+    /// It has more than [`MAX_PATTERN`](crate::MAX_PATTERN) characters.
+    #[error("a pattern has at most {MAX_PATTERN} characters")]
+    TooLong,
+    /// Compiled, it would take more than
+    /// [`PATTERN_SIZE_LIMIT`](crate::PATTERN_SIZE_LIMIT) bytes.
+    #[error("the pattern is too large once compiled")]
+    TooBig,
+    /// It is no regular expression; the text says where and why.
+    #[error("not a pattern: {0}")]
+    Syntax(String),
+}
+
+fn text_length(text: &str) -> Result<u32, Rule> {
+    let length = text.chars().count();
+    if length == 0 {
+        Err(Rule::Empty)
+    } else if length > MAX_TEXT {
+        Err(Rule::TooLong {
+            max: MAX_TEXT as u32,
+        })
+    } else {
+        Ok(length as u32)
+    }
+}
+
+fn bounds_of_length(length: u32, min: Option<u32>, max: Option<u32>) -> Result<(), Rule> {
+    match (min, max) {
+        (Some(min), _) if length < min => Err(Rule::TooShort { min }),
+        (_, Some(max)) if length > max => Err(Rule::TooLong { max }),
+        _ => Ok(()),
+    }
+}
+
+enum Bound<T> {
+    Below(T),
+    Above(T),
+}
+
+impl<T> Bound<T> {
+    fn rule(self, value: impl Fn(&T) -> Value) -> Rule {
+        match self {
+            Self::Below(min) => Rule::TooSmall { min: value(&min) },
+            Self::Above(max) => Rule::TooLarge { max: value(&max) },
+        }
+    }
+}
+
+fn range<T: PartialOrd>(v: T, min: Option<T>, max: Option<T>) -> Result<(), Bound<T>> {
+    match (min, max) {
+        (Some(min), _) if v < min => Err(Bound::Below(min)),
+        (_, Some(max)) if v > max => Err(Bound::Above(max)),
+        _ => Ok(()),
+    }
+}
+
+fn offered(
+    options: &[Choice],
+    id: Uuid,
+    held: Option<&Value>,
+    was_held: impl Fn(&Value) -> bool,
+) -> Result<(), Rule> {
+    match options.iter().find(|o| o.id == id) {
+        None => Err(Rule::UnknownChoice { id }),
+        Some(o) if o.archived && !held.is_some_and(was_held) => Err(Rule::ArchivedChoice { id }),
+        Some(_) => Ok(()),
+    }
+}
+
+fn looks_like_email(text: &str) -> bool {
+    let Some((user, host)) = text.split_once('@') else {
+        return false;
+    };
+    !user.is_empty() && host.contains('.') && !text.contains(char::is_whitespace)
+}
+
+fn looks_like_phone(text: &str) -> bool {
+    let digits = text.chars().filter(char::is_ascii_digit).count();
+    (7..=15).contains(&digits)
+        && text
+            .chars()
+            .all(|c| c.is_ascii_digit() || " +-().".contains(c))
+}
+
+#[cfg(test)]
+mod tests;
