@@ -1,0 +1,450 @@
+pub mod magic_fields
+#[non_exhaustive] pub enum magic_fields::Comparison
+pub magic_fields::Comparison::AtLeast(magic_fields::Value)
+pub magic_fields::Comparison::AtMost(magic_fields::Value)
+pub magic_fields::Comparison::Between(magic_fields::Value, magic_fields::Value)
+pub magic_fields::Comparison::Equals(magic_fields::Value)
+pub magic_fields::Comparison::Greater(magic_fields::Value)
+pub magic_fields::Comparison::Less(magic_fields::Value)
+pub magic_fields::Comparison::Set
+pub magic_fields::Comparison::Unset
+impl core::clone::Clone for magic_fields::Comparison
+pub fn magic_fields::Comparison::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Comparison
+pub fn magic_fields::Comparison::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Comparison
+pub fn magic_fields::Comparison::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Comparison
+impl core::marker::Freeze for magic_fields::Comparison
+impl core::marker::Send for magic_fields::Comparison
+impl core::marker::Sync for magic_fields::Comparison
+impl core::marker::Unpin for magic_fields::Comparison
+impl core::marker::UnsafeUnpin for magic_fields::Comparison
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Comparison
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Comparison
+#[non_exhaustive] pub enum magic_fields::Error
+pub magic_fields::Error::Database(sqlx_core::error::Error)
+pub magic_fields::Error::OwnerNotFound(uuid::Uuid)
+pub magic_fields::Error::Refused(alloc::vec::Vec<magic_fields::Refused>)
+pub magic_fields::Error::Repeated(uuid::Uuid)
+pub magic_fields::Error::Stored
+pub magic_fields::Error::Stored::expected: magic_fields::FieldType
+pub magic_fields::Error::Stored::field: alloc::string::String
+pub magic_fields::Error::UnknownField(uuid::Uuid)
+pub magic_fields::Error::UnknownKind
+pub magic_fields::Error::UnknownKind::field: alloc::string::String
+pub magic_fields::Error::UnknownKind::kind: alloc::string::String
+impl core::convert::From<sqlx_core::error::Error> for magic_fields::Error
+pub fn magic_fields::Error::from(sqlx_core::error::Error) -> Self
+impl core::error::Error for magic_fields::Error
+pub fn magic_fields::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for magic_fields::Error
+pub fn magic_fields::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::Error
+pub fn magic_fields::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for magic_fields::Error
+impl core::marker::Send for magic_fields::Error
+impl core::marker::Sync for magic_fields::Error
+impl core::marker::Unpin for magic_fields::Error
+impl core::marker::UnsafeUnpin for magic_fields::Error
+impl !core::panic::unwind_safe::RefUnwindSafe for magic_fields::Error
+impl !core::panic::unwind_safe::UnwindSafe for magic_fields::Error
+#[non_exhaustive] pub enum magic_fields::FieldType
+pub magic_fields::FieldType::Boolean
+pub magic_fields::FieldType::Choice
+pub magic_fields::FieldType::Date
+pub magic_fields::FieldType::DateTime
+pub magic_fields::FieldType::Decimal
+pub magic_fields::FieldType::Email
+pub magic_fields::FieldType::Integer
+pub magic_fields::FieldType::MultiChoice
+pub magic_fields::FieldType::Phone
+pub magic_fields::FieldType::Reference
+pub magic_fields::FieldType::Text
+impl magic_fields::FieldType
+pub fn magic_fields::FieldType::as_str(self) -> &'static str
+impl core::clone::Clone for magic_fields::FieldType
+pub fn magic_fields::FieldType::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::FieldType
+impl core::cmp::PartialEq for magic_fields::FieldType
+pub fn magic_fields::FieldType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::FieldType
+pub fn magic_fields::FieldType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::FieldType
+pub fn magic_fields::FieldType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for magic_fields::FieldType
+pub fn magic_fields::FieldType::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for magic_fields::FieldType
+impl core::marker::StructuralPartialEq for magic_fields::FieldType
+impl serde_core::ser::Serialize for magic_fields::FieldType
+pub fn magic_fields::FieldType::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::FieldType
+pub fn magic_fields::FieldType::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::FieldType::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::FieldType
+pub fn magic_fields::FieldType::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::FieldType
+pub fn magic_fields::FieldType::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for magic_fields::FieldType
+impl core::marker::Send for magic_fields::FieldType
+impl core::marker::Sync for magic_fields::FieldType
+impl core::marker::Unpin for magic_fields::FieldType
+impl core::marker::UnsafeUnpin for magic_fields::FieldType
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::FieldType
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::FieldType
+#[non_exhaustive] pub enum magic_fields::PatternError
+pub magic_fields::PatternError::Syntax(alloc::string::String)
+pub magic_fields::PatternError::TooBig
+pub magic_fields::PatternError::TooLong
+impl core::clone::Clone for magic_fields::PatternError
+pub fn magic_fields::PatternError::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::PatternError
+impl core::cmp::PartialEq for magic_fields::PatternError
+pub fn magic_fields::PatternError::eq(&self, &Self) -> bool
+impl core::error::Error for magic_fields::PatternError
+impl core::fmt::Debug for magic_fields::PatternError
+pub fn magic_fields::PatternError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::PatternError
+pub fn magic_fields::PatternError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::PatternError
+impl core::marker::Freeze for magic_fields::PatternError
+impl core::marker::Send for magic_fields::PatternError
+impl core::marker::Sync for magic_fields::PatternError
+impl core::marker::Unpin for magic_fields::PatternError
+impl core::marker::UnsafeUnpin for magic_fields::PatternError
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::PatternError
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::PatternError
+#[non_exhaustive] pub enum magic_fields::Rule
+pub magic_fields::Rule::ArchivedChoice
+pub magic_fields::Rule::ArchivedChoice::id: uuid::Uuid
+pub magic_fields::Rule::Empty
+pub magic_fields::Rule::NotEmail
+pub magic_fields::Rule::NotPhone
+pub magic_fields::Rule::NulCharacter
+pub magic_fields::Rule::Pattern
+pub magic_fields::Rule::ReferenceKind
+pub magic_fields::Rule::ReferenceKind::expected: alloc::string::String
+pub magic_fields::Rule::ReferenceNotFound
+pub magic_fields::Rule::RepeatedChoice
+pub magic_fields::Rule::RepeatedChoice::id: uuid::Uuid
+pub magic_fields::Rule::Required
+pub magic_fields::Rule::TooFewChoices
+pub magic_fields::Rule::TooFewChoices::min: u32
+pub magic_fields::Rule::TooLarge
+pub magic_fields::Rule::TooLarge::max: magic_fields::Value
+pub magic_fields::Rule::TooLong
+pub magic_fields::Rule::TooLong::max: u32
+pub magic_fields::Rule::TooManyChoices
+pub magic_fields::Rule::TooManyChoices::max: u32
+pub magic_fields::Rule::TooManyDecimals
+pub magic_fields::Rule::TooManyDecimals::scale: u32
+pub magic_fields::Rule::TooPrecise
+pub magic_fields::Rule::TooShort
+pub magic_fields::Rule::TooShort::min: u32
+pub magic_fields::Rule::TooSmall
+pub magic_fields::Rule::TooSmall::min: magic_fields::Value
+pub magic_fields::Rule::UnknownChoice
+pub magic_fields::Rule::UnknownChoice::id: uuid::Uuid
+pub magic_fields::Rule::WrongType
+pub magic_fields::Rule::WrongType::expected: magic_fields::FieldType
+pub magic_fields::Rule::WrongType::got: magic_fields::FieldType
+impl core::clone::Clone for magic_fields::Rule
+pub fn magic_fields::Rule::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Rule
+pub fn magic_fields::Rule::eq(&self, &Self) -> bool
+impl core::error::Error for magic_fields::Rule
+impl core::fmt::Debug for magic_fields::Rule
+pub fn magic_fields::Rule::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::Rule
+pub fn magic_fields::Rule::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Rule
+impl serde_core::ser::Serialize for magic_fields::Rule
+pub fn magic_fields::Rule::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::Rule
+pub fn magic_fields::Rule::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Rule::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::Rule
+pub fn magic_fields::Rule::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl core::marker::Freeze for magic_fields::Rule
+impl core::marker::Send for magic_fields::Rule
+impl core::marker::Sync for magic_fields::Rule
+impl core::marker::Unpin for magic_fields::Rule
+impl core::marker::UnsafeUnpin for magic_fields::Rule
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Rule
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Rule
+#[non_exhaustive] pub enum magic_fields::Rules
+pub magic_fields::Rules::Boolean
+pub magic_fields::Rules::Choice
+pub magic_fields::Rules::Choice::options: alloc::vec::Vec<magic_fields::Choice>
+pub magic_fields::Rules::Date
+pub magic_fields::Rules::Date::max: core::option::Option<time::date::Date>
+pub magic_fields::Rules::Date::min: core::option::Option<time::date::Date>
+pub magic_fields::Rules::DateTime
+pub magic_fields::Rules::DateTime::max: core::option::Option<time::offset_date_time::OffsetDateTime>
+pub magic_fields::Rules::DateTime::min: core::option::Option<time::offset_date_time::OffsetDateTime>
+pub magic_fields::Rules::Decimal
+pub magic_fields::Rules::Decimal::max: core::option::Option<rust_decimal::decimal::Decimal>
+pub magic_fields::Rules::Decimal::min: core::option::Option<rust_decimal::decimal::Decimal>
+pub magic_fields::Rules::Decimal::scale: core::option::Option<u32>
+pub magic_fields::Rules::Email
+pub magic_fields::Rules::Integer
+pub magic_fields::Rules::Integer::max: core::option::Option<i64>
+pub magic_fields::Rules::Integer::min: core::option::Option<i64>
+pub magic_fields::Rules::MultiChoice
+pub magic_fields::Rules::MultiChoice::max: core::option::Option<u32>
+pub magic_fields::Rules::MultiChoice::min: core::option::Option<u32>
+pub magic_fields::Rules::MultiChoice::options: alloc::vec::Vec<magic_fields::Choice>
+pub magic_fields::Rules::Phone
+pub magic_fields::Rules::Reference
+pub magic_fields::Rules::Reference::kind: alloc::string::String
+pub magic_fields::Rules::Text
+pub magic_fields::Rules::Text::max_length: core::option::Option<u32>
+pub magic_fields::Rules::Text::min_length: core::option::Option<u32>
+pub magic_fields::Rules::Text::pattern: core::option::Option<magic_fields::Pattern>
+impl magic_fields::Rules
+pub fn magic_fields::Rules::choice(impl core::iter::traits::collect::IntoIterator<Item = magic_fields::Choice>) -> Self
+pub fn magic_fields::Rules::decimal() -> Self
+pub fn magic_fields::Rules::field_type(&self) -> magic_fields::FieldType
+pub fn magic_fields::Rules::integer() -> Self
+pub fn magic_fields::Rules::multi_choice(impl core::iter::traits::collect::IntoIterator<Item = magic_fields::Choice>) -> Self
+pub fn magic_fields::Rules::reference(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn magic_fields::Rules::text(u32) -> Self
+impl core::clone::Clone for magic_fields::Rules
+pub fn magic_fields::Rules::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Rules
+pub fn magic_fields::Rules::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Rules
+pub fn magic_fields::Rules::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Rules
+impl core::marker::Freeze for magic_fields::Rules
+impl core::marker::Send for magic_fields::Rules
+impl core::marker::Sync for magic_fields::Rules
+impl core::marker::Unpin for magic_fields::Rules
+impl core::marker::UnsafeUnpin for magic_fields::Rules
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Rules
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Rules
+#[non_exhaustive] pub enum magic_fields::Value
+pub magic_fields::Value::Boolean(bool)
+pub magic_fields::Value::Choice(uuid::Uuid)
+pub magic_fields::Value::Date(time::date::Date)
+pub magic_fields::Value::DateTime(time::offset_date_time::OffsetDateTime)
+pub magic_fields::Value::Decimal(rust_decimal::decimal::Decimal)
+pub magic_fields::Value::Email(alloc::string::String)
+pub magic_fields::Value::Integer(i64)
+pub magic_fields::Value::MultiChoice(alloc::vec::Vec<uuid::Uuid>)
+pub magic_fields::Value::Phone(alloc::string::String)
+pub magic_fields::Value::Reference(magic_fields::Reference)
+pub magic_fields::Value::Text(alloc::string::String)
+impl magic_fields::Value
+pub fn magic_fields::Value::field_type(&self) -> magic_fields::FieldType
+impl core::clone::Clone for magic_fields::Value
+pub fn magic_fields::Value::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Value
+pub fn magic_fields::Value::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Value
+pub fn magic_fields::Value::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Value
+impl serde_core::ser::Serialize for magic_fields::Value
+pub fn magic_fields::Value::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::PartialSchema for magic_fields::Value
+pub fn magic_fields::Value::schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl utoipa::ToSchema for magic_fields::Value
+pub fn magic_fields::Value::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Value::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Value
+pub fn magic_fields::Value::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for magic_fields::Value
+impl core::marker::Send for magic_fields::Value
+impl core::marker::Sync for magic_fields::Value
+impl core::marker::Unpin for magic_fields::Value
+impl core::marker::UnsafeUnpin for magic_fields::Value
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Value
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Value
+pub struct magic_fields::Choice
+impl magic_fields::Choice
+pub fn magic_fields::Choice::archived(uuid::Uuid) -> Self
+pub fn magic_fields::Choice::id(&self) -> uuid::Uuid
+pub fn magic_fields::Choice::is_archived(&self) -> bool
+pub fn magic_fields::Choice::new(uuid::Uuid) -> Self
+impl core::clone::Clone for magic_fields::Choice
+pub fn magic_fields::Choice::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::Choice
+impl core::cmp::PartialEq for magic_fields::Choice
+pub fn magic_fields::Choice::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Choice
+pub fn magic_fields::Choice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for magic_fields::Choice
+pub fn magic_fields::Choice::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for magic_fields::Choice
+impl core::marker::StructuralPartialEq for magic_fields::Choice
+impl core::marker::Freeze for magic_fields::Choice
+impl core::marker::Send for magic_fields::Choice
+impl core::marker::Sync for magic_fields::Choice
+impl core::marker::Unpin for magic_fields::Choice
+impl core::marker::UnsafeUnpin for magic_fields::Choice
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Choice
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Choice
+pub struct magic_fields::Field
+impl magic_fields::Field
+pub fn magic_fields::Field::field_type(&self) -> magic_fields::FieldType
+pub fn magic_fields::Field::id(&self) -> uuid::Uuid
+pub fn magic_fields::Field::is_required(&self) -> bool
+pub fn magic_fields::Field::key(&self) -> &str
+pub fn magic_fields::Field::new(uuid::Uuid, impl core::convert::Into<alloc::string::String>, magic_fields::Rules) -> Self
+pub fn magic_fields::Field::required(self, bool) -> Self
+pub fn magic_fields::Field::rules(&self) -> &magic_fields::Rules
+pub fn magic_fields::Field::validate(&self, core::option::Option<&magic_fields::Value>, core::option::Option<&magic_fields::Value>) -> core::result::Result<(), magic_fields::Refused>
+impl core::clone::Clone for magic_fields::Field
+pub fn magic_fields::Field::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Field
+pub fn magic_fields::Field::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Field
+pub fn magic_fields::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Field
+impl core::marker::Freeze for magic_fields::Field
+impl core::marker::Send for magic_fields::Field
+impl core::marker::Sync for magic_fields::Field
+impl core::marker::Unpin for magic_fields::Field
+impl core::marker::UnsafeUnpin for magic_fields::Field
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Field
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Field
+pub struct magic_fields::Pattern
+impl magic_fields::Pattern
+pub fn magic_fields::Pattern::as_str(&self) -> &str
+pub fn magic_fields::Pattern::is_match(&self, &str) -> bool
+pub fn magic_fields::Pattern::new(&str) -> core::result::Result<Self, magic_fields::PatternError>
+impl core::clone::Clone for magic_fields::Pattern
+pub fn magic_fields::Pattern::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Pattern
+pub fn magic_fields::Pattern::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Pattern
+pub fn magic_fields::Pattern::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for magic_fields::Pattern
+impl core::marker::Send for magic_fields::Pattern
+impl core::marker::Sync for magic_fields::Pattern
+impl core::marker::Unpin for magic_fields::Pattern
+impl core::marker::UnsafeUnpin for magic_fields::Pattern
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Pattern
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Pattern
+pub struct magic_fields::Reference
+impl magic_fields::Reference
+pub fn magic_fields::Reference::id(&self) -> uuid::Uuid
+pub fn magic_fields::Reference::kind(&self) -> &str
+pub fn magic_fields::Reference::new(impl core::convert::Into<alloc::string::String>, uuid::Uuid) -> Self
+impl core::clone::Clone for magic_fields::Reference
+pub fn magic_fields::Reference::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::Reference
+impl core::cmp::PartialEq for magic_fields::Reference
+pub fn magic_fields::Reference::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::Reference
+pub fn magic_fields::Reference::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for magic_fields::Reference
+pub fn magic_fields::Reference::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for magic_fields::Reference
+impl serde_core::ser::Serialize for magic_fields::Reference
+pub fn magic_fields::Reference::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::Reference
+pub fn magic_fields::Reference::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Reference::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::Reference
+pub fn magic_fields::Reference::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Reference
+pub fn magic_fields::Reference::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for magic_fields::Reference
+impl core::marker::Send for magic_fields::Reference
+impl core::marker::Sync for magic_fields::Reference
+impl core::marker::Unpin for magic_fields::Reference
+impl core::marker::UnsafeUnpin for magic_fields::Reference
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Reference
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Reference
+pub struct magic_fields::Refused
+impl magic_fields::Refused
+pub fn magic_fields::Refused::field(&self) -> &str
+pub fn magic_fields::Refused::new(impl core::convert::Into<alloc::string::String>, magic_fields::Rule) -> Self
+pub fn magic_fields::Refused::rule(&self) -> &magic_fields::Rule
+impl core::clone::Clone for magic_fields::Refused
+pub fn magic_fields::Refused::clone(&self) -> Self
+impl core::cmp::PartialEq for magic_fields::Refused
+pub fn magic_fields::Refused::eq(&self, &Self) -> bool
+impl core::error::Error for magic_fields::Refused
+impl core::fmt::Debug for magic_fields::Refused
+pub fn magic_fields::Refused::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::Refused
+pub fn magic_fields::Refused::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Refused
+impl serde_core::ser::Serialize for magic_fields::Refused
+pub fn magic_fields::Refused::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::Refused
+pub fn magic_fields::Refused::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Refused::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::Refused
+pub fn magic_fields::Refused::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl core::marker::Freeze for magic_fields::Refused
+impl core::marker::Send for magic_fields::Refused
+impl core::marker::Sync for magic_fields::Refused
+impl core::marker::Unpin for magic_fields::Refused
+impl core::marker::UnsafeUnpin for magic_fields::Refused
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Refused
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Refused
+pub struct magic_fields::Unsupported
+impl magic_fields::Unsupported
+pub fn magic_fields::Unsupported::field(&self) -> &str
+impl core::clone::Clone for magic_fields::Unsupported
+pub fn magic_fields::Unsupported::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::Unsupported
+impl core::cmp::PartialEq for magic_fields::Unsupported
+pub fn magic_fields::Unsupported::eq(&self, &Self) -> bool
+impl core::error::Error for magic_fields::Unsupported
+impl core::fmt::Debug for magic_fields::Unsupported
+pub fn magic_fields::Unsupported::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::Unsupported
+pub fn magic_fields::Unsupported::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for magic_fields::Unsupported
+impl core::marker::Freeze for magic_fields::Unsupported
+impl core::marker::Send for magic_fields::Unsupported
+impl core::marker::Sync for magic_fields::Unsupported
+impl core::marker::Unpin for magic_fields::Unsupported
+impl core::marker::UnsafeUnpin for magic_fields::Unsupported
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Unsupported
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Unsupported
+pub struct magic_fields::Values
+impl magic_fields::Values
+pub fn magic_fields::Values::key(self, &str) -> Self
+pub fn magic_fields::Values::leading<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> Self
+pub fn magic_fields::Values::new(&str, &str) -> Self
+pub async fn magic_fields::Values::read(&self, &mut sqlx_postgres::connection::PgConnection, &[magic_fields::Field], uuid::Uuid) -> core::result::Result<magic_fields::Record, magic_fields::Error>
+pub async fn magic_fields::Values::read_many(&self, &mut sqlx_postgres::connection::PgConnection, &[magic_fields::Field], &[uuid::Uuid]) -> core::result::Result<std::collections::hash::map::HashMap<uuid::Uuid, magic_fields::Record>, magic_fields::Error>
+pub fn magic_fields::Values::reference(self, &str) -> Self
+pub fn magic_fields::Values::table(&self) -> &str
+pub async fn magic_fields::Values::write(&self, &mut sqlx_postgres::connection::PgConnection, &dyn magic_fields::Definitions, uuid::Uuid, &[(uuid::Uuid, core::option::Option<magic_fields::Value>)]) -> core::result::Result<(), magic_fields::Error>
+impl magic_fields::Values
+pub fn magic_fields::Values::push_filter(&self, &mut sqlx_core::query_builder::QueryBuilder<'_, sqlx_postgres::database::Postgres>, &str, &magic_fields::Field, &magic_fields::Comparison) -> core::result::Result<(), magic_fields::Unsupported>
+pub fn magic_fields::Values::push_sort_join(&self, &mut sqlx_core::query_builder::QueryBuilder<'_, sqlx_postgres::database::Postgres>, &str, &magic_fields::Field, &str) -> core::result::Result<alloc::string::String, magic_fields::Unsupported>
+impl core::clone::Clone for magic_fields::Values
+pub fn magic_fields::Values::clone(&self) -> Self
+impl core::fmt::Debug for magic_fields::Values
+pub fn magic_fields::Values::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for magic_fields::Values
+impl core::marker::Send for magic_fields::Values
+impl core::marker::Sync for magic_fields::Values
+impl core::marker::Unpin for magic_fields::Values
+impl core::marker::UnsafeUnpin for magic_fields::Values
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Values
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Values
+pub const magic_fields::MAX_CHOICES: usize
+pub const magic_fields::MAX_DATE: time::date::Date
+pub const magic_fields::MAX_DATETIME: time::offset_date_time::OffsetDateTime
+pub const magic_fields::MAX_EMAIL: usize
+pub const magic_fields::MAX_INTEGER: i64
+pub const magic_fields::MAX_KIND: usize
+pub const magic_fields::MAX_PATTERN: usize
+pub const magic_fields::MAX_PHONE: usize
+pub const magic_fields::MAX_TEXT: usize
+pub const magic_fields::MIN_DATE: time::date::Date
+pub const magic_fields::MIN_DATETIME: time::offset_date_time::OffsetDateTime
+pub const magic_fields::PATTERN_SIZE_LIMIT: usize
+pub const magic_fields::SQL: &str
+pub trait magic_fields::Definitions: core::marker::Send + core::marker::Sync
+pub fn magic_fields::Definitions::fields<'life0, 'life1, 'life2, 'async_trait>(&'life0 self, &'life1 mut sqlx_postgres::connection::PgConnection, &'life2 [uuid::Uuid]) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<magic_fields::Field>, sqlx_core::error::Error>> + core::marker::Send + 'async_trait)>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait
+pub async fn magic_fields::install(&mut sqlx_postgres::connection::PgConnection) -> core::result::Result<(), sqlx_core::error::Error>
+pub type magic_fields::Record = alloc::collections::btree::map::BTreeMap<uuid::Uuid, magic_fields::Value>

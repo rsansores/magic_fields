@@ -1,0 +1,52 @@
+[
+  {
+    "type": "text",
+    "value": "ABC-123"
+  },
+  {
+    "type": "integer",
+    "value": -42
+  },
+  {
+    "type": "decimal",
+    "value": "12.50"
+  },
+  {
+    "type": "boolean",
+    "value": true
+  },
+  {
+    "type": "date",
+    "value": "2026-12-15"
+  },
+  {
+    "type": "datetime",
+    "value": "2026-12-15T09:30:00.000001-06:00"
+  },
+  {
+    "type": "email",
+    "value": "ana@example.com"
+  },
+  {
+    "type": "phone",
+    "value": "+52 (999) 123-4567"
+  },
+  {
+    "type": "choice",
+    "value": "0193a4b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "type": "multi_choice",
+    "value": [
+      "0193a4b2-7c00-7000-8000-000000000001",
+      "00000000-0000-0000-0000-000000000000"
+    ]
+  },
+  {
+    "type": "reference",
+    "value": {
+      "id": "0193a4b2-7c00-7000-8000-000000000001",
+      "kind": "user"
+    }
+  }
+]

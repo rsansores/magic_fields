@@ -1,0 +1,43 @@
+[package]
+name = "magic_fields"
+version = "0.1.0"
+description = "Typed custom fields over PostgreSQL: the fields the users of your app add to its records, each value in a column of its own type — checked against its definition, indexed, filtered and sorted like any other column"
+keywords = ["postgres", "custom-fields", "sqlx", "forms", "validation"]
+categories = ["database", "data-structures"]
+edition = "2021"
+# time, past RUSTSEC-2026-0009, needs 1.88.
+rust-version = "1.88"
+resolver = "3"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rsansores/magic_fields"
+authors = ["Ricardo Sansores <ricardo@ssf.mx>"]
+readme = "README.md"
+documentation = "https://docs.rs/magic_fields"
+exclude = [".github/", "scripts/", "deny.toml"]
+
+[features]
+# `utoipa::ToSchema` for a value and why one is refused: the schemas of an
+# application's OpenAPI document, every text, number and list bounded as the
+# crate checks it.
+utoipa = ["dep:utoipa"]
+
+[dependencies]
+async-trait = "0.1"
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+rust_decimal = { version = "1", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "time", "uuid", "rust_decimal"] }
+thiserror = "2"
+time = { version = "0.3", default-features = false, features = ["std", "formatting", "parsing", "macros", "serde"] }
+utoipa = { version = "5", optional = true, features = ["uuid"] }
+uuid = { version = "1", default-features = false, features = ["std", "serde"] }
+
+[dev-dependencies]
+serde_json = "1"
+# `#[sqlx::test]`, which builds a database of its own for each test.
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "time", "uuid", "rust_decimal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+uuid = { version = "1", features = ["v4"] }
+
+[package.metadata.docs.rs]
+all-features = true
