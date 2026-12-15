@@ -42,9 +42,20 @@ describe('a signature pad', () => {
     expect([canvas.width, canvas.height]).toEqual([600, 200])
     pad.down(at(1, 1))
     expect(pad.state.value).toBe('drawing')
+    const before = drawn.length
     pad.move(at(5, 5))
     pad.move(at(9, 2))
-    expect(drawn.slice(-4)).toEqual(['move 1,1', 'line 5,5', 'line 9,2', 'stroke'])
+    // Each move draws its own segment, not every stroke again.
+    expect(drawn.slice(before)).toEqual([
+      'begin',
+      'move 1,1',
+      'line 5,5',
+      'stroke',
+      'begin',
+      'move 5,5',
+      'line 9,2',
+      'stroke',
+    ])
     expect(drawn).toContain('scale 2')
     expect([ink.strokeStyle, ink.lineCap]).toEqual(['#000', 'round'])
     expect(model.value).toBeNull()

@@ -22,7 +22,7 @@ export interface Messages {
 export const englishMessages: Messages = {
   refused: {
     required: 'A value is required.',
-    wrong_type: 'This is not a {expected}.',
+    wrong_type: 'Expected: {expected}.',
     empty: 'An empty value is no value.',
     too_short: 'At least {min} characters.',
     too_long: 'At most {max} characters.',
@@ -39,7 +39,7 @@ export const englishMessages: Messages = {
     repeated_choice: 'An option is chosen twice.',
     too_few_choices: 'Choose at least {min}.',
     too_many_choices: 'Choose at most {max}.',
-    reference_kind: 'Not a {expected}.',
+    reference_kind: 'Must be of the kind {expected}.',
     reference_not_found: 'It is not there anymore.',
   },
   problems: {

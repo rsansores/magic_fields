@@ -1,5 +1,5 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { drawStrokes, type Ink, type Point, type Stroke } from '../core/signature.js'
+import { drawSegment, drawStrokes, type Ink, type Point, type Stroke } from '../core/signature.js'
 
 /** What the pad draws on: the part of a `<canvas>` it uses. */
 export interface Paper {
@@ -82,8 +82,12 @@ export function useSignaturePad(
     },
     move(e) {
       if (!drawing.value || !paper.value) return
-      strokes.value[strokes.value.length - 1]!.push(at(e))
-      redraw()
+      const stroke = strokes.value[strokes.value.length - 1]!
+      const from = stroke[stroke.length - 1]!
+      const to = at(e)
+      stroke.push(to)
+      const ink = paper.value.getContext('2d')
+      if (ink) drawSegment(ink, from, to)
     },
     up() {
       if (!drawing.value) return

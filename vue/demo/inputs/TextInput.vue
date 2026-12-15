@@ -56,5 +56,5 @@ function input(e: Event) {
     :aria-invalid="unreadable || !!state.refusal.value"
     @input="input"
   />
-  <small v-if="unreadable" class="problem">Not a {{ field.type }}.</small>
+  <small v-if="unreadable" class="problem">Expected: {{ field.type }}.</small>
 </template>

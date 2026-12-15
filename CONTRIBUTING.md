@@ -33,11 +33,9 @@ there). The integration tests are one crate, `tests/it/`.
 
 The unit tests (`src/`) need no database: every type's JSON, every rule of
 every type at its boundaries, and, with the `utoipa` feature, the schemas.
-Two snapshots are held to what the crate makes: `src/snapshots/values.json`
-(a value of every type, which the Vue package's contract reads) and
-`src/snapshots/schemas.json` (the OpenAPI schemas);
-`UPDATE_SNAPSHOTS=1 cargo test --lib --all-features` writes them anew. Read
-the difference before committing it. The README's Rust blocks are doctests
+A snapshot is held to what the crate makes: `src/snapshots/schemas.json`
+(the OpenAPI schemas); `UPDATE_SNAPSHOTS=1 cargo test --lib --all-features`
+writes it anew. Read the difference before committing it. The README's Rust blocks are doctests
 (`ReadmeDoctests` in `src/lib.rs`), so an example that no longer compiles
 fails the suite.
 

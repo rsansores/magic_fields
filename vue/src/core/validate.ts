@@ -59,7 +59,7 @@ export function validateRecord(
 
 /**
  * A validator per field, by key, for a form library: each takes the value
- * and gives the refusal or `null`. The package depends on no form library;
+ * and gives the refusal or `null`. `held` is by key too. The package depends on no form library;
  * an adapter of a few lines turns these into its schema.
  */
 export function validators(
@@ -67,7 +67,7 @@ export function validators(
   held: Readonly<Record<string, FieldValue | null | undefined>> = {},
 ): Record<string, (value: FieldValue | null | undefined) => FieldRefusal | null> {
   return Object.fromEntries(
-    fields.map((f) => [f.key, (v: FieldValue | null | undefined) => validate(f, v, held[f.id])]),
+    fields.map((f) => [f.key, (v: FieldValue | null | undefined) => validate(f, v, held[f.key])]),
   )
 }
 

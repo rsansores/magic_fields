@@ -9,6 +9,7 @@ import DynamicField from './DynamicField.vue'
 import SignaturePad from './SignaturePad.vue'
 import {
   missingComponents,
+  provideFieldComponents,
   registerFieldComponents,
   type FieldComponents,
   type FieldMode,
@@ -85,6 +86,25 @@ describe('the dispatcher', () => {
     expect(missingComponents({ text: { edit: shows('t') } }, ['edit']).map((m) => m.type)).toEqual(
       FIELD_TYPES.filter((t) => t !== 'text'),
     )
+  })
+})
+
+describe('a subtree’s components', () => {
+  it('replace the application’s mode by mode, keeping the modes they do not give', async () => {
+    const plate = fields[0]!
+    const draw = async (mode: FieldMode) => {
+      const app = createSSRApp({
+        setup() {
+          provideFieldComponents({ text: { edit: shows('compact') } })
+          return () => h(DynamicField, { field: plate, mode, modelValue: values[0] })
+        },
+      })
+      registerFieldComponents(app, components)
+      return text(await renderToString(app))
+    }
+    expect(await draw('edit')).toMatch(/^compact plate/)
+    expect(await draw('read')).toMatch(/^text-read plate/)
+    expect(await draw('cell')).toMatch(/^text-cell plate/)
   })
 })
 

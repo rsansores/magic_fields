@@ -53,9 +53,17 @@ export function registerFieldComponents(
   return missingComponents(components, modes)
 }
 
-/** Provides `components` to the component calling it and those under it, over the application's. */
+/**
+ * Provides `components` to the component calling it and those under it,
+ * over the application's, mode by mode: a type's modes not given here keep
+ * the application's component.
+ */
 export function provideFieldComponents(components: FieldComponents): void {
-  provide(FIELD_COMPONENTS, { ...inject(FIELD_COMPONENTS, {}), ...components })
+  const outer = inject(FIELD_COMPONENTS, {})
+  const merged: FieldComponents = { ...outer }
+  for (const type of Object.keys(components) as FieldType[])
+    merged[type] = { ...outer[type], ...components[type] }
+  provide(FIELD_COMPONENTS, merged)
 }
 
 /** The props the dispatcher gives a registered component. */

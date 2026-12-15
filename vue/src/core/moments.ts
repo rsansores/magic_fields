@@ -6,15 +6,28 @@ const DATE = /^(-?)(\d{4,6})-(\d{2})-(\d{2})$/
 const MOMENT =
   /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:([Zz])|([+-])(\d{2}):(\d{2}))$/
 
-/** The date `text`, as a number that orders as the dates do, or `null` when it is none. */
-export function dateKey(text: string): number | null {
+/** A date read: its year (negative before year 1), its month from 1 and its day. */
+export interface DateParts {
+  year: number
+  month: number
+  day: number
+}
+
+/** The date `text` read into its parts, or `null` when it is none. */
+export function readDate(text: string): DateParts | null {
   const m = DATE.exec(text)
   if (!m) return null
   const year = Number(m[2]) * (m[1] ? -1 : 1)
   const month = Number(m[3])
   const day = Number(m[4])
   if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month)) return null
-  return (year * 100 + month) * 100 + day
+  return { year, month, day }
+}
+
+/** The date `text`, as a number that orders as the dates do, or `null` when it is none. */
+export function dateKey(text: string): number | null {
+  const d = readDate(text)
+  return d && (d.year * 100 + d.month) * 100 + d.day
 }
 
 function daysIn(year: number, month: number): number {

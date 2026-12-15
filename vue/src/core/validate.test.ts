@@ -62,7 +62,7 @@ describe('a record', () => {
     const old = '0193a4b2-7c00-7000-8000-000000000003'
     const chose = { type: 'choice', value: old } as const
     expect(validateRecord([size], { [size.id]: chose }, { [size.id]: chose })).toEqual([])
-    expect(validators([size], { [size.id]: chose }).size!(chose)).toBeNull()
+    expect(validators([size], { [size.key]: chose }).size!(chose)).toBeNull()
   })
 })
 

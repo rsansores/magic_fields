@@ -1,6 +1,8 @@
 // A decimal as the crate writes it — a string, so no digit is lost — read,
 // compared and measured without ever becoming a float.
 
+import { MAX_DECIMAL_TEXT } from './limits.js'
+
 /** A decimal, read: its sign, and its digits with no leading or trailing zeros around the point. */
 interface Read {
   negative: boolean
@@ -10,13 +12,18 @@ interface Read {
 
 const PLAIN = /^-?[0-9]+(\.[0-9]+)?$/
 
+/** The largest whole part a decimal holds: 2⁹⁶ − 1. */
+const MAX_WHOLE = '79228162514264337593543950335'
+
 /**
  * Whether `text` is a decimal as the crate reads one: digits with an
- * optional sign and fraction, no exponent, no spaces, no `+`, at most 30
- * characters and 28 digits.
+ * optional sign and fraction, no exponent, no spaces, no `+`, at most
+ * `MAX_DECIMAL_TEXT` characters, and a whole part a decimal holds.
  */
 export function isDecimal(text: string): boolean {
-  return PLAIN.test(text) && text.length <= 30 && text.replace(/[-.]/g, '').length <= 28
+  if (!PLAIN.test(text) || text.length > MAX_DECIMAL_TEXT) return false
+  const { whole } = read(text)
+  return whole.length < MAX_WHOLE.length || (whole.length === MAX_WHOLE.length && whole <= MAX_WHOLE)
 }
 
 function read(text: string): Read {

@@ -293,6 +293,111 @@ export default [
     }
   },
   {
+    "case": "a word of accented letters, to `\\w`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^[\\w ]+$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "text",
+      "value": "José Peña"
+    }
+  },
+  {
+    "case": "a word of a sign that is no letter, to `\\w`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^[\\w ]+$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": {
+      "field": "bare",
+      "rule": "pattern"
+    },
+    "value": {
+      "type": "text",
+      "value": "José!"
+    }
+  },
+  {
+    "case": "digits of another script, to `\\d`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^\\d{3}$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "text",
+      "value": "٥٥٥"
+    }
+  },
+  {
+    "case": "a space of Unicode, to `\\s`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^a\\sb$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "text",
+      "value": "ab"
+    }
+  },
+  {
+    "case": "an accented letter, to `\\W`",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^\\W$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": {
+      "field": "bare",
+      "rule": "pattern"
+    },
+    "value": {
+      "type": "text",
+      "value": "é"
+    }
+  },
+  {
+    "case": "a digit of another script, to `\\D` in a class",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "pattern": "^[\\Da]$",
+      "required": false,
+      "type": "text"
+    },
+    "held": null,
+    "refused": {
+      "field": "bare",
+      "rule": "pattern"
+    },
+    "value": {
+      "type": "text",
+      "value": "٥"
+    }
+  },
+  {
     "case": "a text at the crate's longest",
     "field": {
       "id": "00000000-0000-0000-0000-000062617265",
@@ -692,6 +797,36 @@ export default [
     "value": {
       "type": "decimal",
       "value": "-1234567890123456.789012345678"
+    }
+  },
+  {
+    "case": "a decimal at the crate's longest, of 28 decimals",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "required": false,
+      "type": "decimal"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "decimal",
+      "value": "0.1234567890123456789012345678"
+    }
+  },
+  {
+    "case": "a decimal of 29 digits",
+    "field": {
+      "id": "00000000-0000-0000-0000-000062617265",
+      "key": "bare",
+      "required": false,
+      "type": "decimal"
+    },
+    "held": null,
+    "refused": null,
+    "value": {
+      "type": "decimal",
+      "value": "79228162514264337593543950335"
     }
   },
   {

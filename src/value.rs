@@ -59,7 +59,7 @@ pub const MAX_PHONE: usize = 32;
 pub const MAX_INTEGER: i64 = 9_007_199_254_740_991;
 /// The most characters a decimal is written in: 28 digits, a sign and a
 /// point.
-const MAX_DECIMAL_TEXT: usize = 30;
+pub(crate) const MAX_DECIMAL_TEXT: usize = 30;
 /// The most options a multiple choice may hold, whatever its field says.
 ///
 /// ```

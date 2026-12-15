@@ -6,8 +6,7 @@ use super::*;
 
 const ID: Uuid = Uuid::from_u128(0x0193_a4b2_7c00_7000_8000_0000_0000_0001);
 
-/// One value of every type, as JSON writes it: what an API carries, and
-/// what the Vue package's contract reads.
+/// One value of every type, as JSON writes it: what an API carries.
 fn every() -> Vec<(Value, Json)> {
     vec![
         (
@@ -71,26 +70,6 @@ fn the_tag_is_the_field_type() {
             written["type"]
         );
     }
-}
-
-/// `src/snapshots/values.json`: every type's JSON, which the Vue package's
-/// contract tests read. `UPDATE_SNAPSHOTS=1` writes it anew.
-#[test]
-fn the_snapshot_of_the_values_is_what_the_crate_writes() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/snapshots/values.json");
-    let written: Vec<Json> = every()
-        .into_iter()
-        .map(|(v, _)| serde_json::to_value(v).unwrap())
-        .collect();
-    let text = serde_json::to_string_pretty(&written).unwrap() + "\n";
-    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
-        std::fs::write(path, &text).unwrap();
-    }
-    assert_eq!(
-        std::fs::read_to_string(path).unwrap(),
-        text,
-        "UPDATE_SNAPSHOTS=1 writes it anew"
-    );
 }
 
 #[test]

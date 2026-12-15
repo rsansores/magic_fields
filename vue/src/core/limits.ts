@@ -1,5 +1,5 @@
 // What the crate holds at all, whatever a field says: the same constants,
-// held to the crate's by the contract test (`limits.test.ts`).
+// held to the crate's by the contract test (`contract.test.ts`).
 
 /** The most characters a text may have, whatever its field: 512. */
 export const MAX_TEXT = 512

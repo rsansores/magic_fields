@@ -6,7 +6,7 @@ import type { Field, FieldRefusal, FieldReference, FieldValue } from './contract
 import { compareDecimal, isDecimal } from './decimal.js'
 import { MAX_INTEGER } from './limits.js'
 import { englishMessages, fill, type Messages } from './messages.js'
-import { dateKey, readMoment } from './moments.js'
+import { dateKey, readDate, readMoment } from './moments.js'
 
 /** What only the host knows to say of a value: an option's label, a referenced row's name. */
 export interface Labels {
@@ -99,11 +99,14 @@ function decimalText(text: string, locale?: string): string {
 }
 
 function dateText(text: string, locale?: string): string {
-  const key = dateKey(text)
-  if (key == null) return text
+  const d = readDate(text)
+  if (d == null) return text
   const at = new Date(0)
-  at.setUTCFullYear(Math.trunc(key / 10000), Math.abs(Math.trunc(key / 100) % 100) - 1, Math.abs(key % 100))
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at)
+  at.setUTCFullYear(d.year, d.month - 1, d.day)
+  // A date before year 1 names its era: `medium` alone says 45 BC as 45.
+  const style: Intl.DateTimeFormatOptions =
+    d.year < 1 ? { year: 'numeric', month: 'short', day: 'numeric', era: 'short' } : { dateStyle: 'medium' }
+  return new Intl.DateTimeFormat(locale, { ...style, timeZone: 'UTC' }).format(at)
 }
 
 function momentText(text: string, locale?: string, timeZone?: string): string {

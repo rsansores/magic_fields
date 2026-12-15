@@ -58,6 +58,14 @@ describe('a cell', () => {
   })
 })
 
+describe('a date before year 1', () => {
+  it('is said as the date it is', () => {
+    const date = fields.find((f) => f.type === 'date')!
+    expect(cellText(date, { type: 'date', value: '-0044-03-15' }, say)).toBe('Mar 15, 45 BC')
+    expect(cellText(date, { type: 'date', value: '-4713-11-24' }, say)).toBe('Nov 24, 4714 BC')
+  })
+})
+
 describe('a refusal', () => {
   it('is said with its bound as the value is', () => {
     const axles = of('axles')
@@ -65,9 +73,7 @@ describe('a refusal', () => {
     expect(refusalText(refused, axles)).toBe('At most 9.')
     const plate = of('plate')
     expect(refusalText(validate(plate, { type: 'text', value: 'AB' })!, plate)).toBe('At least 3 characters.')
-    expect(refusalText(validate(axles, { type: 'text', value: '1' })!, axles)).toBe(
-      'This is not a whole number.',
-    )
+    expect(refusalText(validate(axles, { type: 'text', value: '1' })!, axles)).toBe('Expected: whole number.')
   })
 
   it('is said in the host’s words', () => {

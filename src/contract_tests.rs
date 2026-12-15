@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 use crate::field::{MAX_PATTERN, PATTERN_SIZE_LIMIT};
 use crate::value::{
-    MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER, MAX_KIND, MAX_PHONE, MAX_TEXT,
-    MIN_DATE, MIN_DATETIME,
+    MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_DECIMAL_TEXT, MAX_EMAIL, MAX_INTEGER, MAX_KIND,
+    MAX_PHONE, MAX_TEXT, MIN_DATE, MIN_DATETIME,
 };
 use crate::{Choice, Field, FieldType, Pattern, Reference, Refused, Rule, Rules, Value};
 
@@ -140,6 +140,13 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
     let plate = of("plate");
     let size = of("size");
     let uses = of("uses");
+    let patterned = |pattern: &str| {
+        bare(Rules::Text {
+            min_length: None,
+            max_length: None,
+            pattern: Some(Pattern::new(pattern).unwrap()),
+        })
+    };
     let any_text = bare(Rules::Text {
         min_length: None,
         max_length: None,
@@ -230,6 +237,43 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
             "a text off its pattern",
             plate.clone(),
             Some(text("abc-123")),
+            None,
+        ),
+        // A pattern's Perl classes are Unicode, as Rust reads them.
+        (
+            "a word of accented letters, to `\\w`",
+            patterned(r"^[\w ]+$"),
+            Some(text("José Peña")),
+            None,
+        ),
+        (
+            "a word of a sign that is no letter, to `\\w`",
+            patterned(r"^[\w ]+$"),
+            Some(text("José!")),
+            None,
+        ),
+        (
+            "digits of another script, to `\\d`",
+            patterned(r"^\d{3}$"),
+            Some(text("٥٥٥")),
+            None,
+        ),
+        (
+            "a space of Unicode, to `\\s`",
+            patterned(r"^a\sb$"),
+            Some(text("a\u{85}b")),
+            None,
+        ),
+        (
+            "an accented letter, to `\\W`",
+            patterned(r"^\W$"),
+            Some(text("é")),
+            None,
+        ),
+        (
+            "a digit of another script, to `\\D` in a class",
+            patterned(r"^[\Da]$"),
+            Some(text("٥")),
             None,
         ),
         (
@@ -345,6 +389,18 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
             "a decimal of many digits",
             bare(Rules::decimal()),
             Some(dec("-1234567890123456.789012345678")),
+            None,
+        ),
+        (
+            "a decimal at the crate's longest, of 28 decimals",
+            bare(Rules::decimal()),
+            Some(dec("0.1234567890123456789012345678")),
+            None,
+        ),
+        (
+            "a decimal of 29 digits",
+            bare(Rules::decimal()),
+            Some(dec("79228162514264337593543950335")),
             None,
         ),
         (
@@ -750,6 +806,7 @@ fn the_json_the_package_reads_is_the_contract() {
             "MAX_DATE": Value::Date(MAX_DATE),
             "MIN_DATETIME": Value::DateTime(MIN_DATETIME),
             "MAX_DATETIME": Value::DateTime(MAX_DATETIME),
+            "MAX_DECIMAL_TEXT": MAX_DECIMAL_TEXT,
         }),
     );
 }

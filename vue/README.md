@@ -83,13 +83,13 @@ and the `missing` slot, or nothing, for a type with none.
 `validate(field, value, held)` answers `null`, or the refusal the crate
 answers for the same value — the same rule, in the same order, with the same
 JSON. The crate is the judge: a form checks first so a person hears it before
-the value is sent. `validators(fields)` gives a validator per key for a form
-library; the package depends on none.
+the value is sent. `validators(fields, held)` gives a validator per key for
+a form library, the held values by key too; the package depends on none.
 
-A text field's pattern is checked as JavaScript reads it: the crate's Rust
-`regex` and a browser read the patterns a person writes the same, and differ
-at the edges (`\w` is Unicode in Rust; `(?i)` flags). A pattern JavaScript
-cannot read is left to the crate.
+A text field's pattern is checked as the crate's Rust `regex` reads it:
+`\d`, `\w` and `\s` are Unicode there, and the package writes them in
+Unicode properties before a browser compiles them. What JavaScript cannot
+read so (`\b`, flags such as `(?i)`) is left to the crate.
 
 The crate's tests write its verdict on a table of cases that breaks every
 rule on both sides of every bound; the package's tests expect the same

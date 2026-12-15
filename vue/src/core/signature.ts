@@ -70,3 +70,15 @@ export function drawStrokes(
     ink.stroke()
   }
 }
+
+/**
+ * Draws the segment from `from` to `to` on `ink` as `drawStrokes` left it
+ * inked: a stroke grows by its last segment, not by drawing every stroke
+ * again.
+ */
+export function drawSegment(ink: Ink, from: Point, to: Point): void {
+  ink.beginPath()
+  ink.moveTo(from.x, from.y)
+  ink.lineTo(to.x, to.y)
+  ink.stroke()
+}

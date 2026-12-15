@@ -11,6 +11,7 @@ export default {
     "type": "datetime",
     "value": "9999-12-31T23:59:59.999999Z"
   },
+  "MAX_DECIMAL_TEXT": 30,
   "MAX_EMAIL": 254,
   "MAX_INTEGER": 9007199254740991,
   "MAX_KIND": 40,
