@@ -56,6 +56,19 @@ impl Refused {
 }
 
 /// A rule a value breaks.
+///
+/// JSON writes it as its name in `rule`, beside what it needs to be said.
+///
+/// ```
+/// use magic_fields::{Rule, Value};
+///
+/// let rule = Rule::TooLarge { max: Value::Integer(10) };
+/// assert_eq!(
+///     serde_json::to_string(&rule).unwrap(),
+///     r#"{"rule":"too_large","max":{"type":"integer","value":10}}"#,
+/// );
+/// assert_eq!(rule.to_string(), "larger than the most allowed");
+/// ```
 #[derive(Clone, Debug, PartialEq, Serialize, thiserror::Error)]
 #[serde(tag = "rule", rename_all = "snake_case")]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldRule, description = "A rule a value of a custom field breaks, and what it needs to be said."))]
@@ -88,16 +101,24 @@ pub enum Rule {
         /// The most it may have.
         max: u32,
     },
+    /// The text holds the character U+0000, which PostgreSQL keeps in no
+    /// text.
+    #[error("holds the character U+0000")]
+    NulCharacter,
     /// The text does not match the field's pattern.
     #[error("does not match the field's pattern")]
     Pattern,
-    /// The number, date or moment is before `min`.
+    /// The number, date or moment is before `min`: the field's least, or
+    /// what the crate holds at all ([`MIN_DATE`](crate::MIN_DATE),
+    /// [`MIN_DATETIME`](crate::MIN_DATETIME), `-`[`MAX_INTEGER`](crate::MAX_INTEGER)).
     #[error("smaller than the least allowed")]
     TooSmall {
         /// The least it may be.
         min: Value,
     },
-    /// The number, date or moment is after `max`.
+    /// The number, date or moment is after `max`: the field's most, or what
+    /// the crate holds at all ([`MAX_DATE`](crate::MAX_DATE),
+    /// [`MAX_DATETIME`](crate::MAX_DATETIME), [`MAX_INTEGER`](crate::MAX_INTEGER)).
     #[error("larger than the most allowed")]
     TooLarge {
         /// The most it may be.
@@ -162,6 +183,24 @@ pub enum Rule {
 }
 
 /// Why a read or a write of values failed.
+///
+/// [`Refused`](Self::Refused) is the caller's to correct, each value
+/// naming its field; [`Database`](Self::Database) is the application's.
+///
+/// ```
+/// use magic_fields::{Error, Refused, Rule};
+///
+/// fn status(e: &Error) -> u16 {
+///     match e {
+///         Error::Refused(_) | Error::UnknownField(_) | Error::Repeated(_) => 422,
+///         Error::OwnerNotFound(_) => 404,
+///         _ => 500,
+///     }
+/// }
+/// let e = Error::Refused(vec![Refused::new("plate", Rule::Required)]);
+/// assert_eq!(status(&e), 422);
+/// assert_eq!(e.to_string(), "1 refused");
+/// ```
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

@@ -1,12 +1,15 @@
 //! Reading and writing values, as the application's role, under its row
 //! security, triggers and columns.
 
-mod common;
+use crate::common;
 
 use common::{as_tenant, flat_field, flat_option, flat_values, FlatDefinitions, FlatField};
-use magic_fields::{Error, Reference, Rule, Value};
+use magic_fields::{
+    Choice, Comparison, Definitions, Error, Field, Reference, Rule, Rules, Value, Values,
+};
 use rust_decimal::Decimal;
 use sqlx::PgPool;
+use sqlx::{Postgres, QueryBuilder};
 use time::macros::{date, datetime};
 use uuid::Uuid;
 
@@ -625,4 +628,234 @@ async fn a_versioned_host_fits(pool: PgPool) {
         )
         .await
         .unwrap();
+}
+
+#[sqlx::test]
+async fn what_the_database_cannot_hold_is_refused_not_failed(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let plate = flat_field(&pool, t.id, ff("Text", "plate")).await;
+    let mail = flat_field(&pool, t.id, ff("Email", "mail")).await;
+    let since = flat_field(&pool, t.id, ff("Date", "since")).await;
+    let values = flat_values();
+    let mut tx = as_tenant(&pool, t.id).await;
+    let e = values
+        .write(
+            &mut tx,
+            &FlatDefinitions,
+            t.equipment,
+            &[
+                (plate, Some(Value::Text("a\0b".into()))),
+                (mail, Some(Value::Email("a\0@b.c".into()))),
+                (since, Some(Value::Date(date!(-5000 - 01 - 01)))),
+            ],
+        )
+        .await
+        .unwrap_err();
+    let mut rules = refused(e);
+    rules.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        rules,
+        [
+            ("mail".to_owned(), Rule::NulCharacter),
+            ("plate".to_owned(), Rule::NulCharacter),
+            (
+                "since".to_owned(),
+                Rule::TooSmall {
+                    min: Value::Date(magic_fields::MIN_DATE)
+                }
+            ),
+        ]
+    );
+
+    let fields = FlatDefinitions
+        .fields(&mut tx, &[plate, since])
+        .await
+        .unwrap();
+    for (field, comparison) in fields.iter().map(|f| {
+        let c = if f.key() == "plate" {
+            Comparison::Equals(Value::Text("a\0b".into()))
+        } else {
+            Comparison::Less(Value::Date(date!(-5000 - 01 - 01)))
+        };
+        (f, c)
+    }) {
+        let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM raw.equipment e WHERE ");
+        assert!(
+            values
+                .push_filter(&mut query, "e.id", field, &comparison)
+                .is_err(),
+            "{} is not compared with what the database cannot hold",
+            field.key()
+        );
+    }
+}
+
+#[sqlx::test]
+async fn a_type_changed_under_its_values_is_written_over_and_cleared(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let hours = flat_field(&pool, t.id, ff("Number", "hours")).await;
+    let values = flat_values();
+    let mut tx = as_tenant(&pool, t.id).await;
+    values
+        .write(
+            &mut tx,
+            &FlatDefinitions,
+            t.equipment,
+            &[(hours, Some(Value::Integer(15)))],
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE raw.custom_fields SET field_type = 'List', multi_value = true WHERE id = $1",
+    )
+    .bind(hours)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let option = flat_option(&pool, t.id, hours, false).await;
+
+    let mut tx = as_tenant(&pool, t.id).await;
+    values
+        .write(
+            &mut tx,
+            &FlatDefinitions,
+            t.equipment,
+            &[(hours, Some(Value::MultiChoice(vec![option])))],
+        )
+        .await
+        .unwrap();
+    let fields = FlatDefinitions.fields(&mut tx, &[hours]).await.unwrap();
+    let record = values.read(&mut tx, &fields, t.equipment).await.unwrap();
+    assert_eq!(record[&hours], Value::MultiChoice(vec![option]));
+    tx.commit().await.unwrap();
+
+    sqlx::query(
+        "UPDATE raw.custom_fields SET field_type = 'Date', multi_value = false WHERE id = $1",
+    )
+    .bind(hours)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = as_tenant(&pool, t.id).await;
+    values
+        .write(&mut tx, &FlatDefinitions, t.equipment, &[(hours, None)])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(count(&pool, t.equipment).await, 0);
+}
+
+/// Definitions held in memory, whatever the table of definitions says.
+struct InMemory(Vec<Field>);
+
+#[async_trait::async_trait]
+impl Definitions for InMemory {
+    async fn fields(
+        &self,
+        _: &mut sqlx::PgConnection,
+        ids: &[Uuid],
+    ) -> Result<Vec<Field>, sqlx::Error> {
+        Ok(self
+            .0
+            .iter()
+            .filter(|f| ids.contains(&f.id()))
+            .cloned()
+            .collect())
+    }
+}
+
+#[sqlx::test]
+async fn the_field_a_foreign_key_refuses_is_named_among_several(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    sqlx::raw_sql(
+        "SELECT magic_fields_create_values('raw.equipment_ref_values_of_the_longest_name', \
+         'raw.equipment', 'raw.custom_fields', 'raw.custom_options', \
+         '{\"signed_by_one\": \"raw.users\"}', ARRAY['tenant_id'])",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let values = Values::new(
+        "raw.equipment_ref_values_of_the_longest_name",
+        "raw.equipment",
+    )
+    .leading(["tenant_id"])
+    .reference("signed_by_one");
+    let (plate, signer, size) = (
+        flat_field(&pool, t.id, ff("Text", "plate")).await,
+        flat_field(&pool, t.id, ff("Reference", "signer")).await,
+        flat_field(&pool, t.id, ff("List", "size")).await,
+    );
+    let (ghost, gone) = (common::id(), common::id());
+    let definitions = InMemory(vec![
+        Field::new(plate, "plate", Rules::text(20)),
+        Field::new(signer, "signer", Rules::reference("signed_by_one")),
+        Field::new(size, "size", Rules::choice([Choice::new(gone)])),
+        Field::new(ghost, "ghost", Rules::Boolean),
+    ]);
+    let plate_value = (plate, Some(Value::Text("ABC-123".into())));
+    let cases = [
+        (
+            vec![
+                plate_value.clone(),
+                (
+                    signer,
+                    Some(Value::Reference(Reference::new("signed_by_one", t.user))),
+                ),
+            ],
+            None,
+        ),
+        (
+            vec![
+                plate_value.clone(),
+                (
+                    signer,
+                    Some(Value::Reference(Reference::new(
+                        "signed_by_one",
+                        common::id(),
+                    ))),
+                ),
+            ],
+            Some("signer"),
+        ),
+        (
+            vec![plate_value.clone(), (size, Some(Value::Choice(gone)))],
+            Some("size"),
+        ),
+    ];
+    for (changes, refused_field) in cases {
+        let mut tx = pool.begin().await.unwrap();
+        let written = values
+            .write(&mut tx, &definitions, t.equipment, &changes)
+            .await;
+        match refused_field {
+            None => written.unwrap(),
+            Some(key) => assert_eq!(
+                refused(written.unwrap_err()),
+                [(key.to_owned(), Rule::ReferenceNotFound)]
+            ),
+        }
+    }
+
+    let mut tx = pool.begin().await.unwrap();
+    let e = values
+        .write(
+            &mut tx,
+            &definitions,
+            t.equipment,
+            &[plate_value, (ghost, Some(Value::Boolean(true)))],
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(e, Error::UnknownField(id) if id == ghost), "{e}");
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM raw.equipment_ref_values_of_the_longest_name")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(n, 0, "nothing of a refused write is written");
 }

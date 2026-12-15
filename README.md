@@ -25,7 +25,8 @@ and sorted like any other column, and never parsed back out of a text.
 - **Reads and writes with sqlx** on your connection, so your row security and
   triggers apply: one record's values, a page of records' in one statement,
   a write checked whole before anything is written, and the fragments a
-  listing filters and sorts by a field with, through that field's index.
+  listing filters by a field with, through that field's index, and sorts by
+  a field with, joining each record's value by the table's primary key.
 
 ## A field, from nothing
 
@@ -59,7 +60,12 @@ SELECT magic_fields_create_values(
 
 A sixth argument names the leading columns — `ARRAY['tenant_id']` — that
 every key and index of the table starts with, copied from the record on every
-write; a seventh, the key column of your tables when it is not `id`.
+write; a seventh, the key column of your tables when it is not `id`. Every
+table a key references — the records, the definitions, the options, each kind
+of reference — has the leading columns too, and a unique key on them and its
+key column (`UNIQUE (tenant_id, id)`). Scope the table of values by row
+security on the leading columns: a listing's filter by a field then reads its
+index by all its columns.
 
 Then build a `Field` of each definition — the crate needs its id, its key,
 whether it is required and the rules of its type — and read and write:
@@ -105,6 +111,11 @@ A value its field refuses is answered with the field's key and the rule it
 breaks — `{"field": "axles", "rule": "too_large", "max": {"type": "integer",
 "value": 9}}` — every refused value at once, and nothing written. A reference
 to a row that is not there is refused the same way, by its foreign key.
+
+A write checks the fields it names, and only those: `required` included. A
+field it leaves out keeps what the record holds. When you create a record,
+name every field you require, with `None` for one with no value, so that it
+is refused.
 
 [`examples/trucks.rs`](https://github.com/rsansores/magic_fields/blob/main/examples/trucks.rs)
 does all of this against a database, and filters and sorts the trucks by

@@ -1,8 +1,6 @@
 //! The two hosts the tests run against, and their definitions read through
 //! the crate's trait.
 
-#![allow(dead_code)]
-
 use async_trait::async_trait;
 use magic_fields::{Choice, Definitions, Field, Pattern, Rules, Values};
 use sqlx::{PgConnection, PgPool, Row};

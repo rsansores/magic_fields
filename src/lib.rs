@@ -23,9 +23,9 @@
 //! - [`Values`] reads and writes that table on a `&mut PgConnection`: one
 //!   record's values, a page of records' in one statement, and a write
 //!   checked whole before anything is written; and pushes the fragments a
-//!   listing filters ([`Values::push_filter`], [`Comparison`]) and sorts
-//!   ([`Values::push_sort_join`]) its records by, through the index of the
-//!   field's type.
+//!   listing filters its records by ([`Values::push_filter`],
+//!   [`Comparison`]), through the index of the field's type, and sorts them
+//!   by ([`Values::push_sort_join`]).
 //!
 //! Nothing in the crate knows tenants, permissions, audit or file storage:
 //! the application's row security, triggers and columns on the table of
@@ -85,7 +85,8 @@ pub use field::{Choice, Field, Pattern, PatternError, Rules, MAX_PATTERN, PATTER
 pub use query::{Comparison, Unsupported};
 pub use sql::{install, SQL};
 pub use value::{
-    FieldType, Reference, Value, MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_KIND, MAX_PHONE, MAX_TEXT,
+    FieldType, Reference, Value, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER,
+    MAX_KIND, MAX_PHONE, MAX_TEXT, MIN_DATE, MIN_DATETIME,
 };
 pub use values::{Definitions, Record, Values};
 

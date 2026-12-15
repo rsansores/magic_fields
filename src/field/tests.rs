@@ -470,3 +470,103 @@ fn a_refusal_is_written_by_its_rule() {
         serde_json::json!({"field": "size", "rule": "wrong_type", "expected": "integer", "got": "text"})
     );
 }
+
+#[test]
+fn no_text_holds_a_nul_character() {
+    let nul = Rule::NulCharacter;
+    assert_eq!(broken(&field(Rules::text(10)), text("a\0b")), nul);
+    assert_eq!(
+        broken(&field(Rules::Email), Value::Email("a\0@b.c".into())),
+        nul
+    );
+    assert_eq!(
+        broken(&field(Rules::Phone), Value::Phone("555 1234\0".into())),
+        nul
+    );
+    ok(&field(Rules::text(10)), text("a\u{1}b"));
+}
+
+#[test]
+fn no_date_or_moment_is_outside_what_the_database_holds() {
+    let since = field(Rules::Date {
+        min: None,
+        max: None,
+    });
+    ok(&since, Value::Date(crate::MIN_DATE));
+    ok(&since, Value::Date(crate::MAX_DATE));
+    assert_eq!(
+        broken(&since, Value::Date(date!(-4713 - 11 - 23))),
+        Rule::TooSmall {
+            min: Value::Date(crate::MIN_DATE)
+        }
+    );
+    assert_eq!(
+        broken(&since, Value::Date(date!(-5000 - 01 - 01))),
+        Rule::TooSmall {
+            min: Value::Date(crate::MIN_DATE)
+        }
+    );
+    let wide = field(Rules::Date {
+        min: Some(date!(-9999 - 01 - 01)),
+        max: None,
+    });
+    assert_eq!(
+        broken(&wide, Value::Date(date!(-5000 - 01 - 01))),
+        Rule::TooSmall {
+            min: Value::Date(crate::MIN_DATE)
+        },
+        "a field's bound reaches no further than the crate's"
+    );
+
+    let seen = field(Rules::DateTime {
+        min: None,
+        max: None,
+    });
+    ok(&seen, Value::DateTime(crate::MIN_DATETIME));
+    ok(&seen, Value::DateTime(crate::MAX_DATETIME));
+    assert_eq!(
+        broken(&seen, Value::DateTime(datetime!(0000-01-01 00:00 +01:00))),
+        Rule::TooSmall {
+            min: Value::DateTime(crate::MIN_DATETIME)
+        }
+    );
+    assert_eq!(
+        broken(
+            &seen,
+            Value::DateTime(datetime!(9999-12-31 23:59:59 -01:00))
+        ),
+        Rule::TooLarge {
+            max: Value::DateTime(crate::MAX_DATETIME)
+        }
+    );
+    let refusal = serde_json::to_value(
+        field(Rules::DateTime {
+            min: None,
+            max: None,
+        })
+        .validate(
+            Some(&Value::DateTime(datetime!(9999-12-31 23:59:59 -01:00))),
+            None,
+        )
+        .unwrap_err(),
+    )
+    .unwrap();
+    assert_eq!(refusal["max"]["value"], "9999-12-31T23:59:59.999999Z");
+}
+
+#[test]
+fn an_email_and_a_phone_are_held_to_their_own_length() {
+    let long = "a".repeat(crate::MAX_TEXT + 100);
+    assert_eq!(
+        broken(&field(Rules::Email), Value::Email(format!("{long}@b.c"))),
+        Rule::TooLong {
+            max: crate::MAX_EMAIL as u32
+        }
+    );
+    assert_eq!(
+        broken(&field(Rules::Phone), Value::Phone(format!("5551234{long}"))),
+        Rule::TooLong {
+            max: crate::MAX_PHONE as u32
+        }
+    );
+}

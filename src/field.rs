@@ -7,14 +7,29 @@ use rust_decimal::Decimal;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::value::{FieldType, MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_TEXT};
+use crate::value::{
+    FieldType, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_TEXT,
+    MIN_DATE, MIN_DATETIME,
+};
 use crate::{Refused, Rule, Value};
 
 /// The most characters a pattern's source may have.
+///
+/// ```
+/// use magic_fields::{Pattern, PatternError, MAX_PATTERN};
+///
+/// assert_eq!(Pattern::new(&"a".repeat(MAX_PATTERN + 1)), Err(PatternError::TooLong));
+/// ```
 pub const MAX_PATTERN: usize = 1000;
 /// The most memory, in bytes, a compiled pattern may take: a pattern is
 /// written by a person using the application, and one that compiles to a
 /// huge automaton is refused rather than run.
+///
+/// ```
+/// use magic_fields::{Pattern, PatternError};
+///
+/// assert_eq!(Pattern::new(r"\w{1000}\w{1000}"), Err(PatternError::TooBig));
+/// ```
 pub const PATTERN_SIZE_LIMIT: usize = 256 * 1024;
 
 /// A field a record may hold a value for, as the application defines it.
@@ -53,6 +68,11 @@ impl Field {
     }
 
     /// Whether a record may not be without a value for it.
+    ///
+    /// It is checked when the field is validated, so for the fields a
+    /// write names ([`Values::write`](crate::Values::write)): an
+    /// application creating a record writes every required field, and a
+    /// field a write leaves out keeps what the record holds.
     #[must_use]
     pub fn required(mut self, required: bool) -> Self {
         self.required = required;
@@ -135,8 +155,7 @@ impl Field {
                 },
                 Value::Text(text),
             ) => {
-                let length = text_length(text)?;
-                bounds_of_length(length, *min_length, *max_length)?;
+                length_of(text, *min_length, *max_length)?;
                 match pattern {
                     Some(pattern) if !pattern.regex.is_match(text) => Err(Rule::Pattern),
                     _ => Ok(()),
@@ -156,21 +175,23 @@ impl Field {
                 range(*n, *min, *max).map_err(|bound| bound.rule(|n| Value::Decimal(*n)))
             }
             (Rules::Boolean, Value::Boolean(_)) => Ok(()),
-            (Rules::Date { min, max }, Value::Date(d)) => {
-                range(*d, *min, *max).map_err(|bound| bound.rule(|d| Value::Date(*d)))
-            }
+            (Rules::Date { min, max }, Value::Date(d)) => range(*d, Some(MIN_DATE), Some(MAX_DATE))
+                .and_then(|()| range(*d, *min, *max))
+                .map_err(|bound| bound.rule(|d| Value::Date(*d))),
             (Rules::DateTime { min, max }, Value::DateTime(t)) => {
                 if t.nanosecond() % 1000 != 0 {
                     return Err(Rule::TooPrecise);
                 }
-                range(*t, *min, *max).map_err(|bound| bound.rule(|t| Value::DateTime(*t)))
+                range(*t, Some(MIN_DATETIME), Some(MAX_DATETIME))
+                    .and_then(|()| range(*t, *min, *max))
+                    .map_err(|bound| bound.rule(|t| Value::DateTime(*t)))
             }
             (Rules::Email, Value::Email(text)) => {
-                bounds_of_length(text_length(text)?, None, Some(MAX_EMAIL as u32))?;
+                length_of(text, None, Some(MAX_EMAIL as u32))?;
                 looks_like_email(text).then_some(()).ok_or(Rule::NotEmail)
             }
             (Rules::Phone, Value::Phone(text)) => {
-                bounds_of_length(text_length(text)?, None, Some(MAX_PHONE as u32))?;
+                length_of(text, None, Some(MAX_PHONE as u32))?;
                 looks_like_phone(text).then_some(()).ok_or(Rule::NotPhone)
             }
             (Rules::Choice { options }, Value::Choice(id)) => {
@@ -468,6 +489,12 @@ impl PartialEq for Pattern {
 }
 
 /// Why a text cannot be a [`Pattern`].
+///
+/// ```
+/// use magic_fields::{Pattern, PatternError};
+///
+/// assert!(matches!(Pattern::new("[a-"), Err(PatternError::Syntax(_))));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum PatternError {
@@ -483,23 +510,17 @@ pub enum PatternError {
     Syntax(String),
 }
 
-fn text_length(text: &str) -> Result<u32, Rule> {
+/// Checks a text's length against the field's bounds, its most never more
+/// than [`MAX_TEXT`], and that the database can hold it: PostgreSQL keeps
+/// no U+0000 in a text.
+fn length_of(text: &str, min: Option<u32>, max: Option<u32>) -> Result<(), Rule> {
     let length = text.chars().count();
-    if length == 0 {
-        Err(Rule::Empty)
-    } else if length > MAX_TEXT {
-        Err(Rule::TooLong {
-            max: MAX_TEXT as u32,
-        })
-    } else {
-        Ok(length as u32)
-    }
-}
-
-fn bounds_of_length(length: u32, min: Option<u32>, max: Option<u32>) -> Result<(), Rule> {
-    match (min, max) {
-        (Some(min), _) if length < min => Err(Rule::TooShort { min }),
-        (_, Some(max)) if length > max => Err(Rule::TooLong { max }),
+    let max = max.map_or(MAX_TEXT as u32, |max| max.min(MAX_TEXT as u32));
+    match min {
+        _ if length == 0 => Err(Rule::Empty),
+        _ if length > max as usize => Err(Rule::TooLong { max }),
+        Some(min) if length < min as usize => Err(Rule::TooShort { min }),
+        _ if text.contains('\0') => Err(Rule::NulCharacter),
         _ => Ok(()),
     }
 }

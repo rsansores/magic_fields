@@ -8,22 +8,106 @@ use uuid::Uuid;
 /// The most characters a text, whatever its field, may have: 512, so that
 /// the index of its column holds any text of them (four bytes a character
 /// at most, under a B-tree entry's limit of about 2700).
+///
+/// ```
+/// use magic_fields::{Field, Rule, Rules, Value, MAX_TEXT};
+/// use uuid::Uuid;
+///
+/// let notes = Field::new(Uuid::nil(), "notes", Rules::text(10_000));
+/// let long = Value::Text("a".repeat(MAX_TEXT + 1));
+/// let refused = notes.validate(Some(&long), None).unwrap_err();
+/// assert_eq!(refused.rule(), &Rule::TooLong { max: MAX_TEXT as u32 });
+/// ```
 pub const MAX_TEXT: usize = 512;
 /// The most characters an email address may have (RFC 5321's path limit).
+///
+/// ```
+/// use magic_fields::{Field, Rule, Rules, Value, MAX_EMAIL};
+/// use uuid::Uuid;
+///
+/// let mail = Field::new(Uuid::nil(), "mail", Rules::Email);
+/// let long = Value::Email(format!("{}@example.com", "a".repeat(MAX_EMAIL)));
+/// let refused = mail.validate(Some(&long), None).unwrap_err();
+/// assert_eq!(refused.rule(), &Rule::TooLong { max: MAX_EMAIL as u32 });
+/// ```
 pub const MAX_EMAIL: usize = 254;
 /// The most characters a phone number may have, its spaces and signs
 /// counted.
+///
+/// ```
+/// use magic_fields::{Field, Rule, Rules, Value, MAX_PHONE};
+/// use uuid::Uuid;
+///
+/// let phone = Field::new(Uuid::nil(), "phone", Rules::Phone);
+/// let long = Value::Phone(format!("555 1234{}", " ".repeat(MAX_PHONE)));
+/// let refused = phone.validate(Some(&long), None).unwrap_err();
+/// assert_eq!(refused.rule(), &Rule::TooLong { max: MAX_PHONE as u32 });
+/// ```
 pub const MAX_PHONE: usize = 32;
 /// The largest integer a field holds: JavaScript's `Number.MAX_SAFE_INTEGER`,
-/// so a value reads the same in a browser as in the database.
+/// so a value reads the same in a browser as in the database. The least is
+/// its negative.
+///
+/// ```
+/// use magic_fields::{Field, Rule, Rules, Value, MAX_INTEGER};
+/// use uuid::Uuid;
+///
+/// let hours = Field::new(Uuid::nil(), "hours", Rules::integer());
+/// let refused = hours.validate(Some(&Value::Integer(MAX_INTEGER + 1)), None).unwrap_err();
+/// assert_eq!(refused.rule(), &Rule::TooLarge { max: Value::Integer(MAX_INTEGER) });
+/// ```
 pub const MAX_INTEGER: i64 = 9_007_199_254_740_991;
 /// The most characters a decimal is written in: 28 digits, a sign and a
 /// point.
 const MAX_DECIMAL_TEXT: usize = 30;
-/// The most options a multiple choice may hold.
+/// The most options a multiple choice may hold, whatever its field says.
+///
+/// ```
+/// assert_eq!(magic_fields::MAX_CHOICES, 64);
+/// ```
 pub const MAX_CHOICES: usize = 64;
-/// The most characters a reference kind's name may have.
+/// The most characters a reference kind's name may have (fewer when the
+/// table of values has a long name: `magic_fields_create_values` names a
+/// foreign key `<table>_ref_<kind>_fkey`, in PostgreSQL's 63 characters).
+///
+/// ```
+/// assert_eq!(magic_fields::MAX_KIND, 40);
+/// ```
 pub const MAX_KIND: usize = 40;
+/// The earliest date a field holds, whatever its bounds: PostgreSQL's
+/// first, 24 November 4714 BC (`-4713-11-24`).
+///
+/// ```
+/// use magic_fields::{Field, Rule, Rules, Value, MIN_DATE};
+/// use time::macros::date;
+/// use uuid::Uuid;
+///
+/// let since = Field::new(Uuid::nil(), "since", Rules::Date { min: None, max: None });
+/// let refused = since.validate(Some(&Value::Date(date!(-5000-01-01))), None).unwrap_err();
+/// assert_eq!(refused.rule(), &Rule::TooSmall { min: Value::Date(MIN_DATE) });
+/// ```
+pub const MIN_DATE: Date = time::macros::date!(-4713 - 11 - 24);
+/// The latest date a field holds, whatever its bounds: the last that
+/// [`time`] writes in four digits.
+///
+/// ```
+/// assert_eq!(magic_fields::MAX_DATE.year(), 9999);
+/// ```
+pub const MAX_DATE: Date = time::macros::date!(9999 - 12 - 31);
+/// The earliest moment a field holds, whatever its bounds: the first that
+/// RFC 3339 writes, in UTC.
+///
+/// ```
+/// assert_eq!(magic_fields::MIN_DATETIME.year(), 0);
+/// ```
+pub const MIN_DATETIME: OffsetDateTime = time::macros::datetime!(0000-01-01 00:00 UTC);
+/// The latest moment a field holds, whatever its bounds: the last that
+/// RFC 3339 writes, in UTC, to the microsecond.
+///
+/// ```
+/// assert_eq!(magic_fields::MAX_DATETIME.year(), 9999);
+/// ```
+pub const MAX_DATETIME: OffsetDateTime = time::macros::datetime!(9999-12-31 23:59:59.999_999 UTC);
 
 /// The type of a field: what its values are, and the column they are kept
 /// in.

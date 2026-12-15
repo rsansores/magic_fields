@@ -120,6 +120,7 @@ pub magic_fields::Rule::ArchivedChoice::id: uuid::Uuid
 pub magic_fields::Rule::Empty
 pub magic_fields::Rule::NotEmail
 pub magic_fields::Rule::NotPhone
+pub magic_fields::Rule::NulCharacter
 pub magic_fields::Rule::Pattern
 pub magic_fields::Rule::ReferenceKind
 pub magic_fields::Rule::ReferenceKind::expected: alloc::string::String
@@ -431,12 +432,16 @@ impl core::marker::UnsafeUnpin for magic_fields::Values
 impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Values
 impl core::panic::unwind_safe::UnwindSafe for magic_fields::Values
 pub const magic_fields::MAX_CHOICES: usize
+pub const magic_fields::MAX_DATE: time::date::Date
+pub const magic_fields::MAX_DATETIME: time::offset_date_time::OffsetDateTime
 pub const magic_fields::MAX_EMAIL: usize
 pub const magic_fields::MAX_INTEGER: i64
 pub const magic_fields::MAX_KIND: usize
 pub const magic_fields::MAX_PATTERN: usize
 pub const magic_fields::MAX_PHONE: usize
 pub const magic_fields::MAX_TEXT: usize
+pub const magic_fields::MIN_DATE: time::date::Date
+pub const magic_fields::MIN_DATETIME: time::offset_date_time::OffsetDateTime
 pub const magic_fields::PATTERN_SIZE_LIMIT: usize
 pub const magic_fields::SQL: &str
 pub trait magic_fields::Definitions: core::marker::Send + core::marker::Sync

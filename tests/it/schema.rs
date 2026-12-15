@@ -1,6 +1,6 @@
 //! What `magic_fields_create_values` creates, read from the catalogue.
 
-mod common;
+use crate::common;
 
 use sqlx::PgPool;
 
@@ -208,6 +208,11 @@ async fn what_cannot_be_created_is_refused_naming_why(pool: PgPool) {
             "User is no kind of reference",
         ),
         ("'v', 'raw.nothing', 'raw.custom_fields', 'raw.custom_options'", "does not exist"),
+        (
+            "'equipment_ref_values_of_the_longest_name', 'raw.equipment', 'raw.custom_fields', \
+             'raw.custom_options', '{\"signed_by_one_\": \"raw.users\"}', ARRAY['tenant_id']",
+            "longer than 63 characters",
+        ),
     ] {
         let e = sqlx::raw_sql(&call(args)).execute(&pool).await.unwrap_err();
         assert!(e.to_string().contains(why), "{args}: {e}");
@@ -222,4 +227,48 @@ fn the_sql_file_is_the_crates() {
     ))
     .unwrap();
     assert_eq!(file, magic_fields::SQL);
+}
+
+#[sqlx::test]
+async fn the_longest_name_and_kind_name_every_constraint_whole(pool: PgPool) {
+    common::flat(&pool).await;
+    sqlx::raw_sql(
+        "SELECT magic_fields_create_values('raw.equipment_ref_values_of_the_longest_name', \
+         'raw.equipment', 'raw.custom_fields', 'raw.custom_options', \
+         '{\"signed_by_one\": \"raw.users\"}', ARRAY['tenant_id'])",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let constraints = strings(
+        &pool,
+        "SELECT conname::text FROM pg_constraint
+          WHERE conrelid = 'raw.equipment_ref_values_of_the_longest_name'::regclass AND contype = 'f'
+          ORDER BY 1",
+    )
+    .await;
+    assert_eq!(
+        constraints,
+        [
+            "equipment_ref_values_of_the_longest_name_field_fkey",
+            "equipment_ref_values_of_the_longest_name_option_fkey",
+            "equipment_ref_values_of_the_longest_name_owner_fkey",
+            "equipment_ref_values_of_the_longest_name_ref_signed_by_one_fkey",
+        ]
+    );
+}
+
+#[test]
+#[should_panic(expected = "declared twice")]
+fn a_kind_of_reference_is_declared_once() {
+    let _ = magic_fields::Values::new("v", "o")
+        .reference("user")
+        .reference("user");
+}
+
+#[test]
+#[should_panic(expected = "no kind of reference")]
+fn a_kind_whose_foreign_key_would_be_cut_is_refused() {
+    let _ = magic_fields::Values::new("equipment_ref_values_of_the_longest_name", "o")
+        .reference("signed_by_one_");
 }

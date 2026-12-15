@@ -4,6 +4,7 @@
 use rust_decimal::Decimal;
 use sqlx::{Postgres, QueryBuilder};
 
+use crate::values::ident;
 use crate::{Field, FieldType, Rules, Value, Values};
 
 /// How a listing compares a field's value with one it is given.
@@ -41,7 +42,23 @@ pub enum Comparison {
     Unset,
 }
 
-/// A comparison or a sort a field's type does not take.
+/// A comparison or a sort a field's type does not take, or a value the
+/// database cannot hold.
+///
+/// ```
+/// use magic_fields::{Comparison, Field, Rules, Value, Values};
+/// use sqlx::{Postgres, QueryBuilder};
+/// use uuid::Uuid;
+///
+/// let values = Values::new("equipment_values", "equipment");
+/// let active = Field::new(Uuid::nil(), "active", Rules::Boolean);
+/// let mut query = QueryBuilder::<Postgres>::new("");
+/// let refused = values
+///     .push_filter(&mut query, "e.id", &active, &Comparison::Greater(Value::Boolean(false)))
+///     .unwrap_err();
+/// assert_eq!(refused.field(), "active");
+/// assert_eq!(refused.to_string(), "`active` (boolean) cannot be compared so");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{field}` ({field_type}) cannot be {what}")]
 pub struct Unsupported {
@@ -81,9 +98,16 @@ impl Values {
     /// its values bound — for the application to place in its `WHERE`.
     ///
     /// The subquery reads the partial index of the field's type, which the
-    /// table's leading columns lead: an application with leading columns
-    /// scopes the read by them — its row security does, or a condition of
-    /// its own — for the index to be read rather than the table.
+    /// table's leading columns lead. It names no leading column: an
+    /// application with leading columns scopes the table of values by its
+    /// row security, which adds their condition to the subquery, for the
+    /// index to be read by all its columns. Scoped only by the listing's
+    /// own `WHERE`, the subquery reads the index with its leading columns
+    /// unconstrained.
+    ///
+    /// A value the database cannot hold (a text with U+0000, a date
+    /// outside [`MIN_DATE`](crate::MIN_DATE)..=[`MAX_DATE`](crate::MAX_DATE))
+    /// is [`Unsupported`], as a value of another type is.
     ///
     /// ```
     /// use magic_fields::{Comparison, Field, Rules, Value, Values};
@@ -131,10 +155,17 @@ impl Values {
             _ => return Err(Unsupported::of(field, "compared so")),
         };
         let binds: Vec<Bind> = values
-            .into_iter()
+            .iter()
+            .copied()
             .map(|v| bind_of(field, v))
             .collect::<Option<_>>()
             .ok_or_else(|| Unsupported::of(field, "compared with a value of another type"))?;
+        if values.iter().any(|v| !storable(v)) {
+            return Err(Unsupported::of(
+                field,
+                "compared with a value the database cannot hold",
+            ));
+        }
 
         query.push(format!(
             "{owner} IN (SELECT v.owner_id FROM {} v WHERE v.field_id = ",
@@ -169,6 +200,19 @@ impl Values {
     /// date, a moment or a yes or no. A choice sorts by its options' order,
     /// which is the application's: it joins its options itself.
     ///
+    /// The join finds each record's value by the table's primary key
+    /// (`owner_id`, `field_id`, `ordinal`), or hashes the field's values
+    /// when the listing reads most of its records: the partial index of the
+    /// field's type cannot drive it, since a record with no value has no
+    /// row there to be found. What keeps a sorted page cheap is a filter
+    /// that narrows the records ([`push_filter`](Self::push_filter), which
+    /// does read the type's index) or the listing's own conditions.
+    ///
+    /// # Panics
+    ///
+    /// An `alias` that is not a lower-case identifier panics: it is the
+    /// application's code, never its input.
+    ///
     /// ```
     /// use magic_fields::{Field, Rules, Values};
     /// use sqlx::{Postgres, QueryBuilder};
@@ -180,7 +224,7 @@ impl Values {
     /// let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM equipment e ");
     /// let by = values.push_sort_join(&mut query, "e.id", &hours, "hours").unwrap();
     /// query.push(format!(" ORDER BY {by} DESC NULLS LAST"));
-    /// assert!(query.sql().ends_with("ORDER BY hours.value_num DESC NULLS LAST"));
+    /// assert!(query.sql().ends_with(r#"ORDER BY "hours".value_num DESC NULLS LAST"#));
     /// ```
     pub fn push_sort_join(
         &self,
@@ -189,6 +233,7 @@ impl Values {
         field: &Field,
         alias: &str,
     ) -> Result<String, Unsupported> {
+        let alias = ident("alias", alias);
         let sorts = ordered(field.field_type()) || field.field_type() == FieldType::Boolean;
         let column = self
             .column_of(field)
@@ -248,4 +293,15 @@ fn bind_of(field: &Field, value: &Value) -> Option<Bind> {
         },
         _ => return None,
     })
+}
+
+/// Whether PostgreSQL can hold the value: no U+0000 in a text, no date or
+/// moment outside the crate's range.
+fn storable(value: &Value) -> bool {
+    match value {
+        Value::Text(t) | Value::Email(t) | Value::Phone(t) => !t.contains('\0'),
+        Value::Date(d) => (crate::MIN_DATE..=crate::MAX_DATE).contains(d),
+        Value::DateTime(t) => (crate::MIN_DATETIME..=crate::MAX_DATETIME).contains(t),
+        _ => true,
+    }
 }

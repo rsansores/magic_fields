@@ -43,7 +43,9 @@ BEGIN
         v_name := p_table;
     END IF;
     -- Every constraint and index is named after the table, and a name
-    -- PostgreSQL would cut at 63 characters could name two at once.
+    -- PostgreSQL would cut at 63 characters could name two at once: the
+    -- table's name is at most 40, and with a kind of reference's, its
+    -- foreign key's (<table>_ref_<kind>_fkey) at most 63.
     IF length(v_name) > 40 THEN
         RAISE EXCEPTION 'magic_fields: a table of values has a name of at most 40 characters, and % has %',
             v_name, length(v_name);
@@ -80,6 +82,10 @@ BEGIN
         IF v_kind !~ '^[a-z][a-z0-9_]{0,39}$' THEN
             RAISE EXCEPTION 'magic_fields: % is no kind of reference: a lower-case letter, then letters, digits and _, 40 at most', v_kind;
         END IF;
+        IF length(v_name) + length(v_kind) + length('_ref__fkey') > 63 THEN
+            RAISE EXCEPTION 'magic_fields: % and the kind of reference % name a foreign key %_ref_%_fkey longer than 63 characters',
+                v_name, v_kind, v_name, v_kind;
+        END IF;
         v_ref := v_target::regclass;
         v_column := format('value_%s_id', v_kind);
         v_columns := v_columns || format('%I %s, ', v_column, magic_fields_column_type(v_ref, p_key));
@@ -95,8 +101,8 @@ BEGIN
         'CONSTRAINT %I CHECK (num_nonnulls(%s) = 1), %s)',
         v_table, v_columns, v_name || '_pkey', v_name || '_one_value_check', v_values, v_keys);
 
-    -- A partial index per column of a type: a listing filtered or sorted by
-    -- a field reads the index of its type, its leading columns first.
+    -- A partial index per column of a type: a listing filtered by a field
+    -- reads the index of its type, its leading columns first.
     FOR i IN 1 .. array_length(v_indexes, 1) BY 2 LOOP
         EXECUTE format('CREATE INDEX %I ON %s (%sfield_id, %I) WHERE %I IS NOT NULL',
             v_name || '_' || v_indexes[i], v_table, v_lead, v_indexes[i + 1], v_indexes[i + 1]);

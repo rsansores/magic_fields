@@ -146,6 +146,21 @@
           "type": "object"
         },
         {
+          "description": "The text holds the character U+0000, which PostgreSQL keeps in no\ntext.",
+          "properties": {
+            "rule": {
+              "enum": [
+                "nul_character"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The text does not match the field's pattern.",
           "properties": {
             "rule": {
@@ -161,7 +176,7 @@
           "type": "object"
         },
         {
-          "description": "The number, date or moment is before `min`.",
+          "description": "The number, date or moment is before `min`: the field's least, or\nwhat the crate holds at all ([`MIN_DATE`](crate::MIN_DATE),\n[`MIN_DATETIME`](crate::MIN_DATETIME), `-`[`MAX_INTEGER`](crate::MAX_INTEGER)).",
           "properties": {
             "min": {
               "description": "The least it may be."
@@ -180,7 +195,7 @@
           "type": "object"
         },
         {
-          "description": "The number, date or moment is after `max`.",
+          "description": "The number, date or moment is after `max`: the field's most, or what\nthe crate holds at all ([`MAX_DATE`](crate::MAX_DATE),\n[`MAX_DATETIME`](crate::MAX_DATETIME), [`MAX_INTEGER`](crate::MAX_INTEGER)).",
           "properties": {
             "max": {
               "description": "The most it may be."

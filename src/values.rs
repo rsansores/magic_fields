@@ -12,6 +12,15 @@ use uuid::Uuid;
 use crate::{Error, Field, Refused, Rule, Rules, Value};
 
 /// The values one record holds, by the id of their field.
+///
+/// ```
+/// use magic_fields::{Record, Value};
+/// use uuid::Uuid;
+///
+/// let mut truck = Record::new();
+/// truck.insert(Uuid::nil(), Value::Text("ABC-123".into()));
+/// assert_eq!(truck[&Uuid::nil()], Value::Text("ABC-123".into()));
+/// ```
 pub type Record = BTreeMap<Uuid, Value>;
 
 /// Where the application keeps its definitions: the crate reads the fields
@@ -87,6 +96,7 @@ pub trait Definitions: Send + Sync {
 #[derive(Clone, Debug)]
 pub struct Values {
     table: String,
+    name: String,
     quoted: String,
     owner: String,
     key: String,
@@ -99,6 +109,7 @@ impl Values {
     pub fn new(table: &str, owner: &str) -> Self {
         Self {
             table: table.to_owned(),
+            name: table.rsplit('.').next().unwrap_or(table).to_owned(),
             quoted: qualified(table),
             owner: qualified(owner),
             key: ident("key", "id"),
@@ -126,11 +137,27 @@ impl Values {
     }
 
     /// A kind of reference the table was created with.
+    ///
+    /// # Panics
+    ///
+    /// A kind declared twice panics, as does one the table could not have
+    /// been created with: more than [`MAX_KIND`](crate::MAX_KIND)
+    /// characters, or a foreign key `<table>_ref_<kind>_fkey` longer than
+    /// PostgreSQL's 63.
     #[must_use]
     pub fn reference(mut self, kind: &str) -> Self {
-        let valid =
-            kind.len() <= crate::MAX_KIND && kind.starts_with(|c: char| c.is_ascii_lowercase());
-        assert!(valid, "magic_fields: `{kind}` is no kind of reference");
+        let valid = kind.len() <= crate::MAX_KIND
+            && kind.starts_with(|c: char| c.is_ascii_lowercase())
+            && self.name.len() + kind.len() + "_ref__fkey".len() <= 63;
+        assert!(
+            valid,
+            "magic_fields: `{kind}` is no kind of reference of {}",
+            self.table
+        );
+        assert!(
+            !self.references.iter().any(|k| k == kind),
+            "magic_fields: `{kind}` is declared twice"
+        );
         ident("kind of reference", kind);
         self.references.push(kind.to_owned());
         self
@@ -172,6 +199,18 @@ impl Values {
         fields: &[Field],
         owners: &[Uuid],
     ) -> Result<HashMap<Uuid, Record>, Error> {
+        self.rows(conn, fields, owners, false).await
+    }
+
+    /// The values of `owners` for `fields`; `lenient`, a row a field's
+    /// type no longer reads is left out rather than refused.
+    async fn rows(
+        &self,
+        conn: &mut PgConnection,
+        fields: &[Field],
+        owners: &[Uuid],
+        lenient: bool,
+    ) -> Result<HashMap<Uuid, Record>, Error> {
         let by_id: HashMap<Uuid, &Field> = fields.iter().map(|f| (f.id(), f)).collect();
         let ids: Vec<Uuid> = by_id.keys().copied().collect();
         let rows = sqlx::query(&format!(
@@ -190,8 +229,11 @@ impl Values {
         for row in rows {
             let owner: Uuid = row.try_get(0)?;
             let field = by_id[&row.try_get::<Uuid, _>(1)?];
+            let read = match self.decode(&row, field) {
+                Err(Error::Stored { .. }) if lenient => continue,
+                read => read?,
+            };
             let record = records.entry(owner).or_default();
-            let read = self.decode(&row, field)?;
             match (record.get_mut(&field.id()), read) {
                 (Some(Value::MultiChoice(held)), Value::MultiChoice(more)) => held.extend(more),
                 (_, read) => {
@@ -208,9 +250,15 @@ impl Values {
     /// against its field and the value the record holds
     /// ([`Field::validate`]), and only once all pass is anything written —
     /// in a savepoint, so a refusal of the database (a reference to a row
-    /// that is not there) leaves the caller's transaction as it was. A
-    /// value is upserted, a multiple choice option by option, and the
-    /// options no longer chosen deleted.
+    /// that is not there) leaves the caller's transaction as it was. The
+    /// values are upserted in one statement, a multiple choice a row per
+    /// option, and what they no longer hold deleted in another.
+    ///
+    /// Only the fields in `changes` are checked, `required` too: a field
+    /// left out keeps what the record holds, or stays without a value. An
+    /// application creating a record names every field it requires — with
+    /// `None` when it has no value, to be refused. A field whose type was
+    /// changed under its values is written over, or cleared.
     ///
     /// ```no_run
     /// # use magic_fields::{Definitions, Value, Values};
@@ -252,7 +300,19 @@ impl Values {
             })
             .collect::<Result<_, _>>()?;
 
-        let held = self.read(conn, &fields, owner).await?;
+        // Only a choice's held options change what is accepted (an
+        // archived option is kept where it was chosen); a row in another
+        // column than its field's type is no option held.
+        let choices: Vec<Field> = fields
+            .iter()
+            .filter(|f| matches!(f.rules(), Rules::Choice { .. } | Rules::MultiChoice { .. }))
+            .cloned()
+            .collect();
+        let held = self
+            .rows(conn, &choices, &[owner], true)
+            .await?
+            .remove(&owner)
+            .unwrap_or_default();
         let refused: Vec<Refused> = changed
             .iter()
             .filter_map(|(field, value)| field.validate(*value, held.get(&field.id())).err())
@@ -261,75 +321,137 @@ impl Values {
             return Err(Error::Refused(refused));
         }
 
+        let cells: Vec<(&Field, Vec<Cell>)> = changed
+            .into_iter()
+            .map(|(field, value)| Ok((field, self.cells(field, value)?)))
+            .collect::<Result<_, Error>>()?;
         let mut tx = conn.begin().await?;
-        for (field, value) in changed {
-            self.put(&mut tx, field, owner, value).await?;
+        match self.put(&mut tx, owner, &cells).await {
+            Err(Error::Database(e)) if self.locatable(&e) => {
+                tx.rollback().await?;
+                Err(self
+                    .locate(conn, owner, &cells)
+                    .await?
+                    .unwrap_or(Error::Database(e)))
+            }
+            Err(e) => Err(e),
+            Ok(()) => Ok(tx.commit().await?),
         }
-        tx.commit().await?;
-        Ok(())
     }
 
+    /// Upserts the values of `cells` and deletes what their fields no
+    /// longer hold: two statements, whatever the number of fields.
     async fn put(
         &self,
         conn: &mut PgConnection,
-        field: &Field,
         owner: Uuid,
-        value: Option<&Value>,
+        cells: &[(&Field, Vec<Cell>)],
     ) -> Result<(), Error> {
-        let cells = match value {
-            None => Vec::new(),
-            Some(Value::MultiChoice(ids)) => ids.iter().map(|id| Cell::Option(*id)).collect(),
-            Some(value) => vec![self.cell(field, value)?],
-        };
-        for (ordinal, cell) in cells.iter().enumerate() {
-            let sql = self.upsert(cell.column());
-            let insert = sqlx::query(&sql)
+        let rows = cells.iter().map(|(_, c)| c.len()).sum::<usize>();
+        if rows > 0 {
+            let mut columns = Columns::new(rows, self.references.len());
+            for (field, cells) in cells {
+                for (ordinal, cell) in cells.iter().enumerate() {
+                    columns.push(field.id(), ordinal as i16, cell);
+                }
+            }
+            let sql = self.upsert();
+            let mut insert = sqlx::query(&sql)
                 .bind(owner)
-                .bind(field.id())
-                .bind(ordinal as i16);
-            let insert = match cell {
-                Cell::Text(t) => insert.bind(t.as_str()),
-                Cell::Num(n) => insert.bind(*n),
-                Cell::Date(d) => insert.bind(*d),
-                Cell::Ts(t) => insert.bind(*t),
-                Cell::Bool(b) => insert.bind(*b),
-                Cell::Option(id) | Cell::Ref(_, id) => insert.bind(*id),
-            };
-            let done = insert
-                .execute(&mut *conn)
-                .await
-                .map_err(|e| refusal_of(e, field))?;
-            if done.rows_affected() == 0 {
+                .bind(columns.fields)
+                .bind(columns.ordinals)
+                .bind(columns.texts)
+                .bind(columns.nums)
+                .bind(columns.dates)
+                .bind(columns.moments)
+                .bind(columns.booleans)
+                .bind(columns.options);
+            for refs in columns.references {
+                insert = insert.bind(refs);
+            }
+            if insert.execute(&mut *conn).await?.rows_affected() == 0 {
                 return Err(Error::OwnerNotFound(owner));
             }
         }
+        let (fields, counts): (Vec<Uuid>, Vec<i16>) = cells
+            .iter()
+            .map(|(field, cells)| (field.id(), cells.len() as i16))
+            .unzip();
         sqlx::query(&format!(
-            "DELETE FROM {} WHERE owner_id = $1 AND field_id = $2 AND ordinal >= $3",
+            "DELETE FROM {} v USING unnest($2::uuid[], $3::int2[]) AS k(field_id, n) \
+             WHERE v.owner_id = $1 AND v.field_id = k.field_id AND v.ordinal >= k.n",
             self.quoted
         ))
         .bind(owner)
-        .bind(field.id())
-        .bind(cells.len() as i16)
+        .bind(fields)
+        .bind(counts)
         .execute(&mut *conn)
         .await?;
         Ok(())
     }
 
-    fn upsert(&self, column: &str) -> String {
+    /// The field whose value a foreign key refused, found by writing the
+    /// fields one by one, in a savepoint rolled back.
+    async fn locate(
+        &self,
+        conn: &mut PgConnection,
+        owner: Uuid,
+        cells: &[(&Field, Vec<Cell>)],
+    ) -> Result<Option<Error>, Error> {
+        let mut tx = conn.begin().await?;
+        for (field, cells) in cells {
+            match self.put(&mut tx, owner, &[(*field, cells.clone())]).await {
+                Err(Error::Database(e)) if self.locatable(&e) => {
+                    tx.rollback().await?;
+                    return Ok(Some(self.refusal_of(e, field)));
+                }
+                Err(e) => return Err(e),
+                Ok(()) => {}
+            }
+        }
+        tx.rollback().await?;
+        Ok(None)
+    }
+
+    fn cells(&self, field: &Field, value: Option<&Value>) -> Result<Vec<Cell>, Error> {
+        Ok(match value {
+            None => Vec::new(),
+            Some(Value::MultiChoice(ids)) => ids.iter().map(|id| Cell::Option(*id)).collect(),
+            Some(value) => vec![self.cell(field, value)?],
+        })
+    }
+
+    fn upsert(&self) -> String {
         let lead: String = self.leading.iter().map(|c| format!("{c}, ")).collect();
         let from_owner: String = self.leading.iter().map(|c| format!("o.{c}, ")).collect();
-        let every: Vec<String> = self.value_names();
+        let every = self.value_names();
+        let arrays: String = self
+            .references
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!(", ${}::uuid[]", i + 10))
+            .collect();
         let set: Vec<String> = every
             .iter()
             .map(|c| format!("{c} = EXCLUDED.{c}"))
             .collect();
         format!(
-            "INSERT INTO {table} ({lead}owner_id, field_id, ordinal, {column}) \
-             SELECT {from_owner}o.{key}, $2, $3, $4 FROM {owner} o WHERE o.{key} = $1 \
+            "INSERT INTO {table} ({lead}owner_id, field_id, ordinal, {columns}) \
+             SELECT {from_owner}o.{key}, c.field_id, c.ordinal, {from_cells} \
+               FROM {owner} o, unnest($2::uuid[], $3::int2[], $4::text[], $5::numeric[], \
+                    $6::date[], $7::timestamptz[], $8::boolean[], $9::uuid[]{arrays}) \
+                    AS c(field_id, ordinal, {columns}) \
+              WHERE o.{key} = $1 \
              ON CONFLICT (owner_id, field_id, ordinal) DO UPDATE SET {set}",
             table = self.quoted,
             owner = self.owner,
             key = self.key,
+            columns = every.join(", "),
+            from_cells = every
+                .iter()
+                .map(|c| format!("c.{c}"))
+                .collect::<Vec<_>>()
+                .join(", "),
             set = set.join(", "),
         )
     }
@@ -343,20 +465,24 @@ impl Values {
             Value::Date(d) => Cell::Date(*d),
             Value::DateTime(t) => Cell::Ts(*t),
             Value::Choice(id) => Cell::Option(*id),
-            Value::Reference(r) => Cell::Ref(self.reference_column(field, r.kind())?, r.id()),
+            Value::Reference(r) => Cell::Ref(self.kind_at(field, r.kind())?, r.id()),
             Value::MultiChoice(_) => unreachable!("a multiple choice is a cell per option"),
         })
     }
 
     pub(crate) fn reference_column(&self, field: &Field, kind: &str) -> Result<String, Error> {
-        if self.references.iter().any(|k| k == kind) {
-            Ok(format!("value_{kind}_id"))
-        } else {
-            Err(Error::UnknownKind {
+        self.kind_at(field, kind)
+            .map(|_| format!("value_{kind}_id"))
+    }
+
+    fn kind_at(&self, field: &Field, kind: &str) -> Result<usize, Error> {
+        self.references
+            .iter()
+            .position(|k| k == kind)
+            .ok_or_else(|| Error::UnknownKind {
                 field: field.key().to_owned(),
                 kind: kind.to_owned(),
             })
-        }
     }
 
     pub(crate) fn quoted(&self) -> &str {
@@ -408,14 +534,7 @@ impl Values {
                 .try_get::<Option<Uuid>, _>(7)?
                 .map(|id| Value::MultiChoice(vec![id])),
             Rules::Reference { kind } => {
-                let at = self
-                    .references
-                    .iter()
-                    .position(|k| k == kind)
-                    .ok_or_else(|| Error::UnknownKind {
-                        field: field.key().to_owned(),
-                        kind: kind.clone(),
-                    })?;
+                let at = self.kind_at(field, kind)?;
                 row.try_get::<Option<Uuid>, _>(8 + at)?
                     .map(|id| Value::Reference(crate::Reference::new(kind.clone(), id)))
             }
@@ -424,6 +543,7 @@ impl Values {
     }
 }
 
+#[derive(Clone)]
 enum Cell {
     Text(String),
     Num(Decimal),
@@ -431,44 +551,108 @@ enum Cell {
     Ts(OffsetDateTime),
     Bool(bool),
     Option(Uuid),
-    Ref(String, Uuid),
+    /// The position of its kind among the table's, and the row's key.
+    Ref(usize, Uuid),
 }
 
-impl Cell {
-    fn column(&self) -> &str {
-        match self {
-            Self::Text(_) => "value_text",
-            Self::Num(_) => "value_num",
-            Self::Date(_) => "value_date",
-            Self::Ts(_) => "value_ts",
-            Self::Bool(_) => "value_bool",
-            Self::Option(_) => "value_option_id",
-            Self::Ref(column, _) => column,
+/// The rows of a write, a column each, as `unnest` takes them.
+struct Columns {
+    fields: Vec<Uuid>,
+    ordinals: Vec<i16>,
+    texts: Vec<Option<String>>,
+    nums: Vec<Option<Decimal>>,
+    dates: Vec<Option<Date>>,
+    moments: Vec<Option<OffsetDateTime>>,
+    booleans: Vec<Option<bool>>,
+    options: Vec<Option<Uuid>>,
+    references: Vec<Vec<Option<Uuid>>>,
+}
+
+impl Columns {
+    fn new(rows: usize, kinds: usize) -> Self {
+        Self {
+            fields: Vec::with_capacity(rows),
+            ordinals: Vec::with_capacity(rows),
+            texts: Vec::with_capacity(rows),
+            nums: Vec::with_capacity(rows),
+            dates: Vec::with_capacity(rows),
+            moments: Vec::with_capacity(rows),
+            booleans: Vec::with_capacity(rows),
+            options: Vec::with_capacity(rows),
+            references: vec![Vec::with_capacity(rows); kinds],
+        }
+    }
+
+    fn push(&mut self, field: Uuid, ordinal: i16, cell: &Cell) {
+        self.fields.push(field);
+        self.ordinals.push(ordinal);
+        self.texts.push(match cell {
+            Cell::Text(t) => Some(t.clone()),
+            _ => None,
+        });
+        self.nums.push(match cell {
+            Cell::Num(n) => Some(*n),
+            _ => None,
+        });
+        self.dates.push(match cell {
+            Cell::Date(d) => Some(*d),
+            _ => None,
+        });
+        self.moments.push(match cell {
+            Cell::Ts(t) => Some(*t),
+            _ => None,
+        });
+        self.booleans.push(match cell {
+            Cell::Bool(b) => Some(*b),
+            _ => None,
+        });
+        self.options.push(match cell {
+            Cell::Option(id) => Some(*id),
+            _ => None,
+        });
+        for (at, column) in self.references.iter_mut().enumerate() {
+            column.push(match cell {
+                Cell::Ref(kind, id) if *kind == at => Some(*id),
+                _ => None,
+            });
         }
     }
 }
 
-/// A foreign key's refusal of a value (an option or a referenced row that
-/// is not there) is the field's refusal; any other error is the database's.
-fn refusal_of(e: sqlx::Error, field: &Field) -> Error {
-    let constraint = match &e {
-        sqlx::Error::Database(db) if db.code().as_deref() == Some("23503") => db.constraint(),
-        _ => None,
-    };
-    let rule = match constraint {
-        Some(c) if c.ends_with("_option_fkey") || (c.contains("_ref_") && c.ends_with("_fkey")) => {
-            Some(Rule::ReferenceNotFound)
+impl Values {
+    /// The constraint of this table a foreign key's refusal names, if it
+    /// is one a write can break: the field's, an option's, a reference's.
+    fn constraint<'e>(&self, e: &'e sqlx::Error) -> Option<&'e str> {
+        match e {
+            sqlx::Error::Database(db) if db.code().as_deref() == Some("23503") => db.constraint(),
+            _ => None,
         }
-        Some(c) if c.ends_with("_field_fkey") => return Error::UnknownField(field.id()),
-        _ => None,
-    };
-    match rule {
-        Some(rule) => Error::Refused(vec![field.refuse(rule)]),
-        None => Error::Database(e),
+    }
+
+    fn locatable(&self, e: &sqlx::Error) -> bool {
+        self.constraint(e).is_some_and(|c| {
+            c == format!("{}_field_fkey", self.name)
+                || c == format!("{}_option_fkey", self.name)
+                || self
+                    .references
+                    .iter()
+                    .any(|k| c == format!("{}_ref_{k}_fkey", self.name))
+        })
+    }
+
+    /// A foreign key's refusal of a value (an option or a referenced row
+    /// that is not there) is the field's refusal; any other error is the
+    /// database's.
+    fn refusal_of(&self, e: sqlx::Error, field: &Field) -> Error {
+        match self.constraint(&e) {
+            Some(c) if c == format!("{}_field_fkey", self.name) => Error::UnknownField(field.id()),
+            _ if self.locatable(&e) => Error::Refused(vec![field.refuse(Rule::ReferenceNotFound)]),
+            _ => Error::Database(e),
+        }
     }
 }
 
-fn ident(what: &str, name: &str) -> String {
+pub(crate) fn ident(what: &str, name: &str) -> String {
     let valid = name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
         && name
             .chars()
