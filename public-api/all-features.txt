@@ -216,6 +216,10 @@ pub fn magic_fields::Rules::eq(&self, &Self) -> bool
 impl core::fmt::Debug for magic_fields::Rules
 pub fn magic_fields::Rules::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for magic_fields::Rules
+impl serde_core::ser::Serialize for magic_fields::Rules
+pub fn magic_fields::Rules::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Rules
+pub fn magic_fields::Rules::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Rules
 impl core::marker::Send for magic_fields::Rules
 impl core::marker::Sync for magic_fields::Rules
@@ -277,6 +281,10 @@ impl core::hash::Hash for magic_fields::Choice
 pub fn magic_fields::Choice::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for magic_fields::Choice
 impl core::marker::StructuralPartialEq for magic_fields::Choice
+impl serde_core::ser::Serialize for magic_fields::Choice
+pub fn magic_fields::Choice::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Choice
+pub fn magic_fields::Choice::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Choice
 impl core::marker::Send for magic_fields::Choice
 impl core::marker::Sync for magic_fields::Choice
@@ -301,6 +309,10 @@ pub fn magic_fields::Field::eq(&self, &Self) -> bool
 impl core::fmt::Debug for magic_fields::Field
 pub fn magic_fields::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for magic_fields::Field
+impl serde_core::ser::Serialize for magic_fields::Field
+pub fn magic_fields::Field::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Field
+pub fn magic_fields::Field::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Field
 impl core::marker::Send for magic_fields::Field
 impl core::marker::Sync for magic_fields::Field
@@ -317,8 +329,17 @@ impl core::clone::Clone for magic_fields::Pattern
 pub fn magic_fields::Pattern::clone(&self) -> Self
 impl core::cmp::PartialEq for magic_fields::Pattern
 pub fn magic_fields::Pattern::eq(&self, &Self) -> bool
+impl core::convert::From<magic_fields::Pattern> for alloc::string::String
+pub fn alloc::string::String::from(magic_fields::Pattern) -> Self
+impl core::convert::TryFrom<alloc::string::String> for magic_fields::Pattern
+pub type magic_fields::Pattern::Error = magic_fields::PatternError
+pub fn magic_fields::Pattern::try_from(alloc::string::String) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Debug for magic_fields::Pattern
 pub fn magic_fields::Pattern::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for magic_fields::Pattern
+pub fn magic_fields::Pattern::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Pattern
+pub fn magic_fields::Pattern::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Pattern
 impl core::marker::Send for magic_fields::Pattern
 impl core::marker::Sync for magic_fields::Pattern

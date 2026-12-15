@@ -141,6 +141,23 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo run --ex
 | `multi_choice` | a row per option | some of them, each once, as few and as many as the field says |
 | `reference` | `value_<kind>_id` | a row of the field's kind, which its foreign key checks |
 
+## In the browser: `magic_fields_vue`
+
+[`magic_fields_vue`](https://github.com/rsansores/magic_fields/tree/main/vue)
+is the crate's Vue 3 package, at the crate's version: the types of what it
+serializes, the same checks rule for rule, a field's and a record's state
+in a form, a dispatcher that draws each type with the component your design
+system registers for it, the logic of an editor of definitions, and an
+unstyled signature pad. It draws nothing else.
+**▶ [The demo](https://rsansores.github.io/magic_fields/)**.
+
+A `Field` is written as JSON for it — its id, key, whether it is required,
+and its rules tagged by type:
+
+```json
+{"id": "…", "key": "axles", "required": false, "type": "integer", "min": 2, "max": 9}
+```
+
 ## What the crate leaves to you
 
 Tenants, permissions, audit, file storage and labels are yours. The crate's

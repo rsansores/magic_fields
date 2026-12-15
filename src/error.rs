@@ -26,12 +26,14 @@ use crate::{FieldType, Value};
 #[derive(Clone, Debug, PartialEq, Serialize, thiserror::Error)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldRefusal, description = "A value refused for a custom field: the key of the field, and the rule the value breaks."))]
 #[error("`{field}`: {rule}")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldRefusal"))]
 pub struct Refused {
     /// The key of the field.
     #[cfg_attr(feature = "utoipa", schema(max_length = 255))]
     field: String,
     /// The rule broken.
     #[serde(flatten)]
+    #[cfg_attr(test, ts(flatten))]
     rule: Rule,
 }
 
@@ -71,6 +73,7 @@ impl Refused {
 /// ```
 #[derive(Clone, Debug, PartialEq, Serialize, thiserror::Error)]
 #[serde(tag = "rule", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldRule"))]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldRule, description = "A rule a value of a custom field breaks, and what it needs to be said."))]
 #[non_exhaustive]
 pub enum Rule {
@@ -143,18 +146,21 @@ pub enum Rule {
     #[error("{id} is no option of the field")]
     UnknownChoice {
         /// The option.
+        #[cfg_attr(test, ts(type = "string"))]
         id: Uuid,
     },
     /// The option is archived, and the record did not hold it.
     #[error("{id} is archived")]
     ArchivedChoice {
         /// The option.
+        #[cfg_attr(test, ts(type = "string"))]
         id: Uuid,
     },
     /// The option is chosen twice.
     #[error("{id} is chosen twice")]
     RepeatedChoice {
         /// The option.
+        #[cfg_attr(test, ts(type = "string"))]
         id: Uuid,
     },
     /// Fewer options are chosen than `min`.

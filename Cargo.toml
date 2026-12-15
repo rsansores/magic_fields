@@ -13,7 +13,7 @@ repository = "https://github.com/rsansores/magic_fields"
 authors = ["Ricardo Sansores <ricardo@ssf.mx>"]
 readme = "README.md"
 documentation = "https://docs.rs/magic_fields"
-exclude = [".github/", "scripts/", "deny.toml"]
+exclude = [".github/", "scripts/", "deny.toml", "vue/"]
 
 [features]
 # `utoipa::ToSchema` for a value and why one is refused: the schemas of an
@@ -37,6 +37,8 @@ serde_json = "1"
 # `#[sqlx::test]`, which builds a database of its own for each test.
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "time", "uuid", "rust_decimal"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# The Vue package's types, generated from the crate's (`src/contract_tests.rs`).
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 uuid = { version = "1", features = ["v4"] }
 
 [package.metadata.docs.rs]
