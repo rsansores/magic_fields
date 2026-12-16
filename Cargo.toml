@@ -29,7 +29,7 @@ serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "time", "uuid", "rust_decimal"] }
 thiserror = "2"
 time = { version = "0.3", default-features = false, features = ["std", "formatting", "parsing", "macros", "serde"] }
-utoipa = { version = "5", optional = true, features = ["uuid"] }
+utoipa = { version = "6", optional = true, features = ["uuid"] }
 uuid = { version = "1", default-features = false, features = ["std", "serde"] }
 
 [dev-dependencies]
