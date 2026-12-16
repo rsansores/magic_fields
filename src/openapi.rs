@@ -3,7 +3,7 @@
 use utoipa::openapi::schema::{
     ArrayBuilder, Discriminator, ObjectBuilder, OneOfBuilder, Schema, SchemaFormat, Type,
 };
-use utoipa::openapi::{KnownFormat, RefOr};
+use utoipa::openapi::{KnownFormat, Ref, RefOr};
 use utoipa::{PartialSchema, ToSchema};
 
 use crate::value::{MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_TEXT};
@@ -25,75 +25,172 @@ fn uuid() -> ObjectBuilder {
         .format(Some(SchemaFormat::KnownFormat(KnownFormat::Uuid)))
 }
 
-fn variant(tag: &str, description: &str, value: impl Into<RefOr<Schema>>) -> Schema {
-    ObjectBuilder::new()
-        .description(Some(description))
-        .property(
-            "type",
-            ObjectBuilder::new()
-                .schema_type(Type::String)
-                .enum_values(Some([tag])),
-        )
-        .required("type")
-        .property("value", value)
-        .required("value")
-        .into()
+/// One alternative of [`Value`]: the name of its component, its tag, what it
+/// is, and its value's schema with what that value is.
+struct Alternative {
+    name: &'static str,
+    tag: &'static str,
+    description: &'static str,
+    value: RefOr<Schema>,
+}
+
+impl Alternative {
+    fn new(
+        name: &'static str,
+        tag: &'static str,
+        description: &'static str,
+        value: impl Into<RefOr<Schema>>,
+    ) -> Self {
+        Self {
+            name,
+            tag,
+            description,
+            value: value.into(),
+        }
+    }
+
+    fn schema(self) -> (String, RefOr<Schema>) {
+        let tag = ObjectBuilder::new()
+            .schema_type(Type::String)
+            .enum_values(Some([self.tag]))
+            .description(Some(
+                "The type of the field the value is for, which says what `value` holds.",
+            ));
+        let schema = ObjectBuilder::new()
+            .description(Some(self.description))
+            .property("type", tag)
+            .required("type")
+            .property("value", self.value)
+            .required("value");
+        (self.name.into(), RefOr::T(schema.into()))
+    }
+}
+
+fn described(value: ObjectBuilder, description: &str) -> RefOr<Schema> {
+    RefOr::T(value.description(Some(description)).into())
+}
+
+/// Every alternative of [`Value`], in the order of [`crate::FieldType`].
+fn alternatives() -> [Alternative; 11] {
+    let integer = ObjectBuilder::new()
+        .schema_type(Type::Integer)
+        .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
+        .minimum(Some(-MAX_INTEGER as f64))
+        .maximum(Some(MAX_INTEGER as f64));
+    let decimal = ObjectBuilder::new()
+        .schema_type(Type::String)
+        .max_length(Some(30))
+        .pattern(Some(DECIMAL_PATTERN));
+    let date = ObjectBuilder::new()
+        .schema_type(Type::String)
+        .format(Some(SchemaFormat::KnownFormat(KnownFormat::Date)));
+    let moment = ObjectBuilder::new()
+        .schema_type(Type::String)
+        .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)));
+    let choices = ArrayBuilder::new()
+        .items(uuid())
+        .min_items(Some(1))
+        .max_items(Some(MAX_CHOICES))
+        .unique_items(true)
+        .description(Some(
+            "The ids of the options chosen, each once, in the order the record holds them.",
+        ));
+    [
+        Alternative::new(
+            "FieldValueText",
+            "text",
+            "The value of a text field.",
+            described(string(MAX_TEXT), "The text, never empty."),
+        ),
+        Alternative::new(
+            "FieldValueInteger",
+            "integer",
+            "The value of a whole-number field.",
+            described(integer, "The whole number."),
+        ),
+        Alternative::new(
+            "FieldValueDecimal",
+            "decimal",
+            "The value of a decimal field.",
+            described(
+                decimal,
+                "The decimal number, written as a string so that no digit is lost: \
+                 digits, a point and more digits, a leading minus when negative.",
+            ),
+        ),
+        Alternative::new(
+            "FieldValueBoolean",
+            "boolean",
+            "The value of a yes-or-no field.",
+            described(
+                ObjectBuilder::new().schema_type(Type::Boolean),
+                "Yes or no.",
+            ),
+        ),
+        Alternative::new(
+            "FieldValueDate",
+            "date",
+            "The value of a date field.",
+            described(date, "The calendar date, as `YYYY-MM-DD`."),
+        ),
+        Alternative::new(
+            "FieldValueDatetime",
+            "datetime",
+            "The value of a date-and-time field.",
+            described(
+                moment,
+                "The moment, as RFC 3339 with its offset, to the microsecond.",
+            ),
+        ),
+        Alternative::new(
+            "FieldValueEmail",
+            "email",
+            "The value of an email field.",
+            described(string(MAX_EMAIL), "The email address."),
+        ),
+        Alternative::new(
+            "FieldValuePhone",
+            "phone",
+            "The value of a phone field.",
+            described(string(MAX_PHONE), "The phone number."),
+        ),
+        Alternative::new(
+            "FieldValueChoice",
+            "choice",
+            "The value of a field whose value is one of its options.",
+            described(uuid(), "The id of the option chosen."),
+        ),
+        Alternative::new(
+            "FieldValueMultiChoice",
+            "multi_choice",
+            "The value of a field whose value is one or more of its options.",
+            choices.build(),
+        ),
+        Alternative::new(
+            "FieldValueReference",
+            "reference",
+            "The value of a field whose value is a row of a kind the application declares.",
+            Ref::from_schema_name(Reference::name()),
+        ),
+    ]
 }
 
 impl PartialSchema for Value {
     fn schema() -> RefOr<Schema> {
-        let integer = ObjectBuilder::new()
-            .schema_type(Type::Integer)
-            .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
-            .minimum(Some(-MAX_INTEGER as f64))
-            .maximum(Some(MAX_INTEGER as f64));
-        let decimal = ObjectBuilder::new()
-            .schema_type(Type::String)
-            .max_length(Some(30))
-            .pattern(Some(DECIMAL_PATTERN));
-        let date = ObjectBuilder::new()
-            .schema_type(Type::String)
-            .format(Some(SchemaFormat::KnownFormat(KnownFormat::Date)));
-        let moment = ObjectBuilder::new()
-            .schema_type(Type::String)
-            .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)));
-        let choices = ArrayBuilder::new()
-            .items(uuid())
-            .min_items(Some(1))
-            .max_items(Some(MAX_CHOICES))
-            .unique_items(true);
-        let one_of = OneOfBuilder::new()
-            .description(Some(
-                "The value a record holds for a custom field, tagged with the field's type.",
-            ))
-            .item(variant("text", "A text.", string(MAX_TEXT)))
-            .item(variant("integer", "A whole number.", integer))
-            .item(variant(
-                "decimal",
-                "A decimal number, written as a string so that no digit is lost.",
-                decimal,
-            ))
-            .item(variant(
-                "boolean",
-                "Yes or no.",
-                ObjectBuilder::new().schema_type(Type::Boolean),
-            ))
-            .item(variant("date", "A calendar date.", date))
-            .item(variant("datetime", "A moment, to the microsecond.", moment))
-            .item(variant("email", "An email address.", string(MAX_EMAIL)))
-            .item(variant("phone", "A phone number.", string(MAX_PHONE)))
-            .item(variant("choice", "The id of the option chosen.", uuid()))
-            .item(variant(
-                "multi_choice",
-                "The ids of the options chosen, in their order.",
-                choices,
-            ))
-            .item(variant(
-                "reference",
-                "A row of a kind the application declares.",
-                Reference::schema(),
-            ))
-            .discriminator(Some(Discriminator::new("type")));
+        let alternatives = alternatives();
+        let mapping: Vec<(String, String)> = alternatives
+            .iter()
+            .map(|a| (a.tag.to_owned(), format!("#/components/schemas/{}", a.name)))
+            .collect();
+        let one_of = alternatives
+            .iter()
+            .fold(
+                OneOfBuilder::new().description(Some(
+                    "The value a record holds for a custom field, tagged with the field's type.",
+                )),
+                |one_of, a| one_of.item(Ref::from_schema_name(a.name)),
+            )
+            .discriminator(Some(Discriminator::with_mapping("type", mapping)));
         RefOr::T(one_of.into())
     }
 }
@@ -104,6 +201,7 @@ impl ToSchema for Value {
     }
 
     fn schemas(schemas: &mut Vec<(String, RefOr<Schema>)>) {
+        schemas.extend(alternatives().into_iter().map(Alternative::schema));
         schemas.push((Reference::name().into(), Reference::schema()));
     }
 }

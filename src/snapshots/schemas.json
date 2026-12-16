@@ -445,258 +445,307 @@
     "FieldValue": {
       "description": "The value a record holds for a custom field, tagged with the field's type.",
       "discriminator": {
+        "mapping": {
+          "boolean": "#/components/schemas/FieldValueBoolean",
+          "choice": "#/components/schemas/FieldValueChoice",
+          "date": "#/components/schemas/FieldValueDate",
+          "datetime": "#/components/schemas/FieldValueDatetime",
+          "decimal": "#/components/schemas/FieldValueDecimal",
+          "email": "#/components/schemas/FieldValueEmail",
+          "integer": "#/components/schemas/FieldValueInteger",
+          "multi_choice": "#/components/schemas/FieldValueMultiChoice",
+          "phone": "#/components/schemas/FieldValuePhone",
+          "reference": "#/components/schemas/FieldValueReference",
+          "text": "#/components/schemas/FieldValueText"
+        },
         "propertyName": "type"
       },
       "oneOf": [
         {
-          "description": "A text.",
-          "properties": {
-            "type": {
-              "enum": [
-                "text"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "maxLength": 512,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueText"
         },
         {
-          "description": "A whole number.",
-          "properties": {
-            "type": {
-              "enum": [
-                "integer"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "format": "int64",
-              "maximum": 9007199254740991,
-              "minimum": -9007199254740991,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueInteger"
         },
         {
-          "description": "A decimal number, written as a string so that no digit is lost.",
-          "properties": {
-            "type": {
-              "enum": [
-                "decimal"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "maxLength": 30,
-              "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueDecimal"
         },
         {
-          "description": "Yes or no.",
-          "properties": {
-            "type": {
-              "enum": [
-                "boolean"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueBoolean"
         },
         {
-          "description": "A calendar date.",
-          "properties": {
-            "type": {
-              "enum": [
-                "date"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "format": "date",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueDate"
         },
         {
-          "description": "A moment, to the microsecond.",
-          "properties": {
-            "type": {
-              "enum": [
-                "datetime"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueDatetime"
         },
         {
-          "description": "An email address.",
-          "properties": {
-            "type": {
-              "enum": [
-                "email"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "maxLength": 254,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueEmail"
         },
         {
-          "description": "A phone number.",
-          "properties": {
-            "type": {
-              "enum": [
-                "phone"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "maxLength": 32,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValuePhone"
         },
         {
-          "description": "The id of the option chosen.",
-          "properties": {
-            "type": {
-              "enum": [
-                "choice"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueChoice"
         },
         {
-          "description": "The ids of the options chosen, in their order.",
-          "properties": {
-            "type": {
-              "enum": [
-                "multi_choice"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "maxItems": 64,
-              "minItems": 1,
-              "type": "array",
-              "uniqueItems": true
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueMultiChoice"
         },
         {
-          "description": "A row of a kind the application declares.",
-          "properties": {
-            "type": {
-              "enum": [
-                "reference"
-              ],
-              "type": "string"
-            },
-            "value": {
-              "description": "A row of a kind the application declares: a file, a person, a record of its own.",
-              "properties": {
-                "id": {
-                  "description": "The key of the row referenced.",
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "kind": {
-                  "description": "The kind, as the application declared it.",
-                  "maxLength": 40,
-                  "pattern": "^[a-z][a-z0-9_]*$",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "id"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "type",
-            "value"
-          ],
-          "type": "object"
+          "$ref": "#/components/schemas/FieldValueReference"
         }
       ]
+    },
+    "FieldValueBoolean": {
+      "description": "The value of a yes-or-no field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "boolean"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "Yes or no.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueChoice": {
+      "description": "The value of a field whose value is one of its options.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "choice"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The id of the option chosen.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueDate": {
+      "description": "The value of a date field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "date"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The calendar date, as `YYYY-MM-DD`.",
+          "format": "date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueDatetime": {
+      "description": "The value of a date-and-time field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "datetime"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The moment, as RFC 3339 with its offset, to the microsecond.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueDecimal": {
+      "description": "The value of a decimal field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "decimal"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The decimal number, written as a string so that no digit is lost: digits, a point and more digits, a leading minus when negative.",
+          "maxLength": 30,
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueEmail": {
+      "description": "The value of an email field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "email"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The email address.",
+          "maxLength": 254,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueInteger": {
+      "description": "The value of a whole-number field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "integer"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The whole number.",
+          "format": "int64",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueMultiChoice": {
+      "description": "The value of a field whose value is one or more of its options.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "multi_choice"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The ids of the options chosen, each once, in the order the record holds them.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValuePhone": {
+      "description": "The value of a phone field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "phone"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The phone number.",
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueReference": {
+      "description": "The value of a field whose value is a row of a kind the application declares.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "reference"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/components/schemas/FieldReference"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueText": {
+      "description": "The value of a text field.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "text"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The text, never empty.",
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
     }
   }
 }

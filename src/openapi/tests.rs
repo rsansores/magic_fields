@@ -41,16 +41,74 @@ fn the_schemas_are_the_snapshot() {
     );
 }
 
+/// The alternatives of `FieldValue`, each with its tag, through the mapping
+/// of its discriminator.
+fn alternatives(schemas: &serde_json::Value) -> Vec<(String, serde_json::Value)> {
+    let union = &schemas["schemas"]["FieldValue"];
+    assert_eq!(union["discriminator"]["propertyName"], "type");
+    union["discriminator"]["mapping"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(tag, reference)| {
+            let name = reference
+                .as_str()
+                .unwrap()
+                .strip_prefix("#/components/schemas/")
+                .unwrap();
+            (tag.clone(), schemas["schemas"][name].clone())
+        })
+        .collect()
+}
+
+#[test]
+fn every_alternative_of_a_value_is_a_described_component_its_tag_maps_to() {
+    let schemas = schemas();
+    let union = &schemas["schemas"]["FieldValue"];
+    let one_of: Vec<&str> = union["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|alternative| alternative["$ref"].as_str().unwrap())
+        .collect();
+    let mapped: Vec<&str> = union["discriminator"]["mapping"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|reference| reference.as_str().unwrap())
+        .collect();
+    assert_eq!(one_of.len(), 11, "an alternative per type");
+    let mut sorted = one_of.clone();
+    sorted.sort_unstable();
+    let mut mapped_sorted = mapped.clone();
+    mapped_sorted.sort_unstable();
+    assert_eq!(sorted, mapped_sorted, "the mapping names every alternative");
+
+    for (tag, alternative) in alternatives(&schemas) {
+        assert_eq!(alternative["properties"]["type"]["enum"][0], tag.as_str());
+        assert!(alternative["description"].is_string(), "{tag}");
+        assert!(alternative["properties"]["type"]["description"].is_string());
+        let value = &alternative["properties"]["value"];
+        let described = value["description"].is_string()
+            || value["$ref"]
+                .as_str()
+                .and_then(|r| r.strip_prefix("#/components/schemas/"))
+                .is_some_and(|name| schemas["schemas"][name]["description"].is_string());
+        assert!(described, "{tag}: {value}");
+        let read = serde_json::from_value::<FieldType>(serde_json::json!(tag));
+        assert!(read.is_ok(), "{tag} is a type");
+    }
+    for property in ["kind", "id"] {
+        let described = &schemas["schemas"]["FieldReference"]["properties"][property];
+        assert!(described["description"].is_string(), "{property}");
+    }
+}
+
 #[test]
 fn every_text_and_number_of_a_value_is_bounded() {
     let schemas = schemas();
-    let variants = schemas["schemas"]["FieldValue"]["oneOf"]
-        .as_array()
-        .unwrap();
-    assert_eq!(variants.len(), 11, "a variant per type");
-    for variant in variants {
-        let tag = &variant["properties"]["type"]["enum"][0];
-        let value = &variant["properties"]["value"];
+    for (tag, alternative) in alternatives(&schemas) {
+        let value = &alternative["properties"]["value"];
         match value["type"].as_str() {
             Some("string") if value["format"].is_null() => {
                 assert!(value["maxLength"].is_u64(), "{tag}: {value}");
