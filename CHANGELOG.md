@@ -4,7 +4,7 @@
 
 The schema of a value, for a strict reader of an OpenAPI document. No JSON a value, a definition or a refusal reads or writes changes, nor any public item.
 
-- With the `utoipa` feature, every alternative of `FieldValue` is a component of its own, named and described — `FieldValueText`, `FieldValueInteger`, `FieldValueDecimal`, `FieldValueBoolean`, `FieldValueDate`, `FieldValueDatetime`, `FieldValueEmail`, `FieldValuePhone`, `FieldValueChoice`, `FieldValueMultiChoice`, `FieldValueReference` — and `FieldValue` is a `oneOf` of references to them, whose `discriminator` on `type` maps each tag to its alternative. Each alternative's `type` and `value` are described; a reference's `value` is a reference to `FieldReference`. `FieldValue::schemas` registers the eleven with `FieldReference`, so an application that registers `FieldValue` has them all; one that copied the inline alternatives of 0.1.0 has nothing to change.
+- With the `utoipa` feature, every alternative of `FieldValue` is a component of its own, named and described — `FieldValueText`, `FieldValueInteger`, `FieldValueDecimal`, `FieldValueBoolean`, `FieldValueDate`, `FieldValueDatetime`, `FieldValueEmail`, `FieldValuePhone`, `FieldValueChoice`, `FieldValueMultiChoice`, `FieldValueReference` — and `FieldValue` is a `oneOf` of references to them, whose `discriminator` on `type` maps each tag to its alternative. Each alternative's `type` and `value` are described; a reference's `value` is a reference to `FieldReference`. `FieldValue::schemas` registers the eleven with `FieldReference`, so an application that registers `FieldValue` has them all. A client generated from the document gains the eleven as named types, and `FieldValue` becomes their union.
 
 ## 0.1.0 — 2026-12-15
 

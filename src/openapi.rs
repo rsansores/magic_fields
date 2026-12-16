@@ -115,7 +115,7 @@ fn alternatives() -> [Alternative; 11] {
             described(
                 decimal,
                 "The decimal number, written as a string so that no digit is lost: \
-                 digits, a point and more digits, a leading minus when negative.",
+                 digits, optionally a point and more digits, a leading minus when negative.",
             ),
         ),
         Alternative::new(
@@ -131,7 +131,10 @@ fn alternatives() -> [Alternative; 11] {
             "FieldValueDate",
             "date",
             "The value of a date field.",
-            described(date, "The calendar date, as `YYYY-MM-DD`."),
+            described(
+                date,
+                "The calendar date, as `YYYY-MM-DD`; a year before 1 is written with a leading minus.",
+            ),
         ),
         Alternative::new(
             "FieldValueDatetime",
@@ -177,18 +180,21 @@ fn alternatives() -> [Alternative; 11] {
 
 impl PartialSchema for Value {
     fn schema() -> RefOr<Schema> {
-        let alternatives = alternatives();
-        let mapping: Vec<(String, String)> = alternatives
+        let references: Vec<(&str, Ref)> = alternatives()
             .iter()
-            .map(|a| (a.tag.to_owned(), format!("#/components/schemas/{}", a.name)))
+            .map(|a| (a.tag, Ref::from_schema_name(a.name)))
             .collect();
-        let one_of = alternatives
+        let mapping: Vec<(&str, String)> = references
             .iter()
+            .map(|(tag, reference)| (*tag, reference.ref_location.clone()))
+            .collect();
+        let one_of = references
+            .into_iter()
             .fold(
                 OneOfBuilder::new().description(Some(
                     "The value a record holds for a custom field, tagged with the field's type.",
                 )),
-                |one_of, a| one_of.item(Ref::from_schema_name(a.name)),
+                |one_of, (_, reference)| one_of.item(reference),
             )
             .discriminator(Some(Discriminator::with_mapping("type", mapping)));
         RefOr::T(one_of.into())

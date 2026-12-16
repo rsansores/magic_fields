@@ -550,7 +550,7 @@
           "type": "string"
         },
         "value": {
-          "description": "The calendar date, as `YYYY-MM-DD`.",
+          "description": "The calendar date, as `YYYY-MM-DD`; a year before 1 is written with a leading minus.",
           "format": "date",
           "type": "string"
         }
@@ -594,7 +594,7 @@
           "type": "string"
         },
         "value": {
-          "description": "The decimal number, written as a string so that no digit is lost: digits, a point and more digits, a leading minus when negative.",
+          "description": "The decimal number, written as a string so that no digit is lost: digits, optionally a point and more digits, a leading minus when negative.",
           "maxLength": 30,
           "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
           "type": "string"

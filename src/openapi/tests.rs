@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use utoipa::openapi::{ComponentsBuilder, RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
 
@@ -65,24 +67,25 @@ fn alternatives(schemas: &serde_json::Value) -> Vec<(String, serde_json::Value)>
 fn every_alternative_of_a_value_is_a_described_component_its_tag_maps_to() {
     let schemas = schemas();
     let union = &schemas["schemas"]["FieldValue"];
-    let one_of: Vec<&str> = union["oneOf"]
+    let one_of: BTreeSet<&str> = union["oneOf"]
         .as_array()
         .unwrap()
         .iter()
         .map(|alternative| alternative["$ref"].as_str().unwrap())
         .collect();
-    let mapped: Vec<&str> = union["discriminator"]["mapping"]
+    let mapped: BTreeSet<&str> = union["discriminator"]["mapping"]
         .as_object()
         .unwrap()
         .values()
         .map(|reference| reference.as_str().unwrap())
         .collect();
-    assert_eq!(one_of.len(), 11, "an alternative per type");
-    let mut sorted = one_of.clone();
-    sorted.sort_unstable();
-    let mut mapped_sorted = mapped.clone();
-    mapped_sorted.sort_unstable();
-    assert_eq!(sorted, mapped_sorted, "the mapping names every alternative");
+    assert_eq!(
+        union["oneOf"].as_array().unwrap().len(),
+        11,
+        "an alternative per type"
+    );
+    assert_eq!(one_of.len(), 11, "no alternative twice");
+    assert_eq!(one_of, mapped, "the mapping names every alternative");
 
     for (tag, alternative) in alternatives(&schemas) {
         assert_eq!(alternative["properties"]["type"]["enum"][0], tag.as_str());
