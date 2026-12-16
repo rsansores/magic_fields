@@ -1,6 +1,6 @@
 [package]
 name = "magic_fields"
-version = "0.1.0"
+version = "0.1.1"
 description = "Typed custom fields over PostgreSQL: the fields the users of your app add to its records, each value in a column of its own type — checked against its definition, indexed, filtered and sorted like any other column"
 keywords = ["postgres", "custom-fields", "sqlx", "forms", "validation"]
 categories = ["database", "data-structures"]

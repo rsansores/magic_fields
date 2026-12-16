@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 — unreleased
+## 0.1.1 — 2026-12-16
 
 The schema of a value, for a strict reader of an OpenAPI document. No JSON a value, a definition or a refusal reads or writes changes, nor any public item.
 
