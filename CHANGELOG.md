@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — unreleased
+
+The schema of a value, for a strict reader of an OpenAPI document. No JSON a value, a definition or a refusal reads or writes changes, nor any public item.
+
+- With the `utoipa` feature, every alternative of `FieldValue` is a component of its own, named and described — `FieldValueText`, `FieldValueInteger`, `FieldValueDecimal`, `FieldValueBoolean`, `FieldValueDate`, `FieldValueDatetime`, `FieldValueEmail`, `FieldValuePhone`, `FieldValueChoice`, `FieldValueMultiChoice`, `FieldValueReference` — and `FieldValue` is a `oneOf` of references to them, whose `discriminator` on `type` maps each tag to its alternative. Each alternative's `type` and `value` are described; a reference's `value` is a reference to `FieldReference`. `FieldValue::schemas` registers the eleven with `FieldReference`, so an application that registers `FieldValue` has them all. A client generated from the document gains the eleven as named types, and `FieldValue` becomes their union.
+- A date's `value` is described by the `pattern` `^-?[0-9]{4}-[0-9]{2}-[0-9]{2}$` and at most 11 characters, no longer by `format: date`, whose four-digit year refused the negative years the crate keeps (`MIN_DATE` is `-4713-11-24`).
+
 ## 0.1.0 — 2026-12-15
 
 The first version: typed custom fields over PostgreSQL.

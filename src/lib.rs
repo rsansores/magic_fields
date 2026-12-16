@@ -56,6 +56,9 @@
 //!   (`FieldReference`), [`FieldType`], [`Refused`] (`FieldRefusal`) and
 //!   [`Rule`] (`FieldRule`): the schemas of an application's OpenAPI
 //!   document, every text, number and list bounded as the crate checks it.
+//!   `FieldValue` is a `oneOf` of a described component per type
+//!   (`FieldValueText`, `FieldValueMultiChoice`…), told apart by the mapping
+//!   of a discriminator on `type`.
 //!
 //! # Public dependencies
 //!
