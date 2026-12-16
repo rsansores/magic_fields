@@ -12,6 +12,10 @@ use crate::{Reference, Value};
 /// The pattern of a decimal as JSON writes it.
 pub(crate) const DECIMAL_PATTERN: &str = r"^-?[0-9]+(\.[0-9]+)?$";
 
+/// The pattern of a date as JSON writes it: `format: date` would refuse
+/// the negative years the crate keeps.
+pub(crate) const DATE_PATTERN: &str = r"^-?[0-9]{4}-[0-9]{2}-[0-9]{2}$";
+
 fn string(max: usize) -> ObjectBuilder {
     ObjectBuilder::new()
         .schema_type(Type::String)
@@ -83,7 +87,8 @@ fn alternatives() -> [Alternative; 11] {
         .pattern(Some(DECIMAL_PATTERN));
     let date = ObjectBuilder::new()
         .schema_type(Type::String)
-        .format(Some(SchemaFormat::KnownFormat(KnownFormat::Date)));
+        .max_length(Some("-YYYY-MM-DD".len()))
+        .pattern(Some(DATE_PATTERN));
     let moment = ObjectBuilder::new()
         .schema_type(Type::String)
         .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)));
@@ -133,7 +138,7 @@ fn alternatives() -> [Alternative; 11] {
             "The value of a date field.",
             described(
                 date,
-                "The calendar date, as `YYYY-MM-DD`; a year before 1 is written with a leading minus.",
+                "The calendar date, as `YYYY-MM-DD`; a negative year carries a leading minus.",
             ),
         ),
         Alternative::new(

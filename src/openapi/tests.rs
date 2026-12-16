@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use utoipa::openapi::{ComponentsBuilder, RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
 
-use super::DECIMAL_PATTERN;
+use super::{DATE_PATTERN, DECIMAL_PATTERN};
 use crate::{FieldType, Reference, Refused, Rule, Value};
 
 fn schemas() -> serde_json::Value {
@@ -67,9 +67,8 @@ fn alternatives(schemas: &serde_json::Value) -> Vec<(String, serde_json::Value)>
 fn every_alternative_of_a_value_is_a_described_component_its_tag_maps_to() {
     let schemas = schemas();
     let union = &schemas["schemas"]["FieldValue"];
-    let one_of: BTreeSet<&str> = union["oneOf"]
-        .as_array()
-        .unwrap()
+    let items = union["oneOf"].as_array().unwrap();
+    let one_of: BTreeSet<&str> = items
         .iter()
         .map(|alternative| alternative["$ref"].as_str().unwrap())
         .collect();
@@ -79,11 +78,7 @@ fn every_alternative_of_a_value_is_a_described_component_its_tag_maps_to() {
         .values()
         .map(|reference| reference.as_str().unwrap())
         .collect();
-    assert_eq!(
-        union["oneOf"].as_array().unwrap().len(),
-        11,
-        "an alternative per type"
-    );
+    assert_eq!(items.len(), 11, "an alternative per type");
     assert_eq!(one_of.len(), 11, "no alternative twice");
     assert_eq!(one_of, mapped, "the mapping names every alternative");
 
@@ -136,5 +131,21 @@ fn the_decimal_pattern_takes_what_the_crate_reads() {
         let read =
             serde_json::from_value::<Value>(serde_json::json!({"type": "decimal", "value": text}));
         assert_eq!(pattern.is_match(text), read.is_ok(), "{text:?}");
+    }
+}
+
+#[test]
+fn the_date_pattern_takes_what_the_crate_writes() {
+    let pattern = regex::Regex::new(DATE_PATTERN).unwrap();
+    for date in [
+        crate::MIN_DATE,
+        time::macros::date!(-0001 - 01 - 01),
+        time::macros::date!(0000 - 01 - 01),
+        time::macros::date!(2026 - 12 - 16),
+        crate::MAX_DATE,
+    ] {
+        let written = serde_json::to_value(Value::Date(date)).unwrap();
+        let text = written["value"].as_str().unwrap();
+        assert!(pattern.is_match(text), "{text:?}");
     }
 }
