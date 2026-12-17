@@ -3066,6 +3066,37 @@ export default [
     }
   },
   {
+    "case": "a row twice, the second of another kind",
+    "field": {
+      "id": "00000000-0000-0000-0000-70686f746f73",
+      "key": "photos",
+      "kind": "file",
+      "max": 3,
+      "min": 2,
+      "required": false,
+      "type": "multi_reference"
+    },
+    "held": null,
+    "refused": {
+      "field": "photos",
+      "id": "0193a4b2-7c00-7000-8000-000000000001",
+      "rule": "repeated_reference"
+    },
+    "value": {
+      "type": "multi_reference",
+      "value": [
+        {
+          "id": "0193a4b2-7c00-7000-8000-000000000001",
+          "kind": "file"
+        },
+        {
+          "id": "0193a4b2-7c00-7000-8000-000000000001",
+          "kind": "user"
+        }
+      ]
+    }
+  },
+  {
     "case": "one reference for several",
     "field": {
       "id": "00000000-0000-0000-0000-70686f746f73",

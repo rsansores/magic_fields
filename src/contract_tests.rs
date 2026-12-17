@@ -834,6 +834,15 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
             None,
         ),
         (
+            "a row twice, the second of another kind",
+            photos.clone(),
+            Some(Value::MultiReference(vec![
+                Reference::new("file", A),
+                Reference::new("user", A),
+            ])),
+            None,
+        ),
+        (
             "one reference for several",
             photos,
             Some(Value::Reference(Reference::new("file", A))),

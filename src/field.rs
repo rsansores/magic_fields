@@ -226,17 +226,12 @@ impl Field {
                 offered(options, *id, held, |held| held == &Value::Choice(*id))
             }
             (Rules::MultiChoice { options, min, max }, Value::MultiChoice(ids)) => {
-                if ids.is_empty() {
-                    return Err(Rule::Empty);
-                }
-                let count = ids.len() as u32;
-                let most = max.unwrap_or(MAX_CHOICES as u32).min(MAX_CHOICES as u32);
-                if count > most {
-                    return Err(Rule::TooManyChoices { max: most });
-                }
-                if let Some(min) = min.filter(|min| count < *min) {
-                    return Err(Rule::TooFewChoices { min });
-                }
+                count_of(
+                    ids.len(),
+                    (*min, *max, MAX_CHOICES),
+                    |min| Rule::TooFewChoices { min },
+                    |max| Rule::TooManyChoices { max },
+                )?;
                 for (i, id) in ids.iter().enumerate() {
                     if ids[..i].contains(id) {
                         return Err(Rule::RepeatedChoice { id: *id });
@@ -252,24 +247,17 @@ impl Field {
             }
             (Rules::Reference { kind }, Value::Reference(reference)) => of_kind(kind, reference),
             (Rules::MultiReference { kind, min, max }, Value::MultiReference(references)) => {
-                if references.is_empty() {
-                    return Err(Rule::Empty);
-                }
-                let count = references.len() as u32;
-                let most = max
-                    .unwrap_or(MAX_REFERENCES as u32)
-                    .min(MAX_REFERENCES as u32);
-                if count > most {
-                    return Err(Rule::TooManyReferences { max: most });
-                }
-                if let Some(min) = min.filter(|min| count < *min) {
-                    return Err(Rule::TooFewReferences { min });
-                }
+                count_of(
+                    references.len(),
+                    (*min, *max, MAX_REFERENCES),
+                    |min| Rule::TooFewReferences { min },
+                    |max| Rule::TooManyReferences { max },
+                )?;
                 for (i, reference) in references.iter().enumerate() {
-                    of_kind(kind, reference)?;
                     if references[..i].iter().any(|r| r.id() == reference.id()) {
                         return Err(Rule::RepeatedReference { id: reference.id() });
                     }
+                    of_kind(kind, reference)?;
                 }
                 Ok(())
             }
@@ -727,6 +715,26 @@ fn range<T: PartialOrd>(v: T, min: Option<T>, max: Option<T>) -> Result<(), Boun
     match (min, max) {
         (Some(min), _) if v < min => Err(Bound::Below(min)),
         (_, Some(max)) if v > max => Err(Bound::Above(max)),
+        _ => Ok(()),
+    }
+}
+
+/// Checks how many values a list holds against the field's `(min, max)`,
+/// its most never more than `limit`: an empty list is no value, a count
+/// out of bounds is refused with the type's own rule.
+fn count_of(
+    len: usize,
+    (min, max, limit): (Option<u32>, Option<u32>, usize),
+    too_few: impl FnOnce(u32) -> Rule,
+    too_many: impl FnOnce(u32) -> Rule,
+) -> Result<(), Rule> {
+    let limit = u32::try_from(limit).unwrap_or(u32::MAX);
+    let count = u32::try_from(len).unwrap_or(u32::MAX);
+    let most = max.map_or(limit, |max| max.min(limit));
+    match min {
+        _ if count == 0 => Err(Rule::Empty),
+        _ if count > most => Err(too_many(most)),
+        Some(min) if count < min => Err(too_few(min)),
         _ => Ok(()),
     }
 }

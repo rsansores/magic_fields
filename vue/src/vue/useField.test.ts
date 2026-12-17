@@ -60,6 +60,38 @@ describe('a field’s state', () => {
     expect(many.value).toBeNull()
   })
 
+  it('chooses the row of a reference, and some of several, of the field’s kind', () => {
+    const one = ref<FieldValue | null>(null)
+    const driver = useField(of('driver'), one)
+    driver.toggle(A)
+    driver.toggle(B)
+    expect([one.value, driver.chosen.value]).toEqual([
+      { type: 'reference', value: { kind: 'user', id: B } },
+      [B],
+    ])
+    driver.toggle(B)
+    expect(one.value).toBeNull()
+
+    const many = ref<FieldValue | null>(null)
+    const photos = useField(of('photos'), many)
+    photos.toggle(A)
+    photos.toggle(B)
+    photos.toggle(A, true)
+    expect([many.value, photos.chosen.value]).toEqual([
+      {
+        type: 'multi_reference',
+        value: [
+          { kind: 'file', id: A },
+          { kind: 'file', id: B },
+        ],
+      },
+      [A, B],
+    ])
+    photos.toggle(A)
+    photos.toggle(B)
+    expect(many.value).toBeNull()
+  })
+
   it('offers an archived option only to the record that holds it', () => {
     expect(useField(of('size'), ref(null)).offered.value.map((o) => o.id)).toEqual([A, B])
     const held: FieldValue = { type: 'multi_choice', value: [OLD] }

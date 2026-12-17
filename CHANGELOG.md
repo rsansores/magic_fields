@@ -10,6 +10,8 @@ A field that holds several rows of one kind — the photos of an inspection, the
 - With the `utoipa` feature, `FieldValue` gains the described alternative **`FieldValueMultiReference`**: an array of `FieldReference`, from 1 to 64 items, unique, mapped by its discriminator. `FieldRule` gains the three rules.
 - **`magic_fields_vue`**: the generated types, `validate` (rule for rule, held to the crate's verdicts), `sameValue`, `cellText` (the rows' names as a list), `refusalText`, `toText`, `MAX_REFERENCES`, the English words, and the editor's `multi_reference` (its kind, `min` and `max`, and their problems); `FIELD_TYPES` holds it, so the dispatcher draws it with the component the host registers for it, and `missingComponents` reports one not registered.
 - A consumer that matches on `FieldType`, `Value`, `Rules` or `Rule` (all `#[non_exhaustive]`) keeps compiling; a value of the new type reaches its catch-all arm.
+- TypeScript has no catch-all: `FieldType`, `FieldValue`, `FieldRules` and `FieldRefusal` each gain a member, so a host that types a whole **`Messages`** adds the four new words (`refused.repeated_reference`, `refused.too_few_references`, `refused.too_many_references`, `types.multi_reference`), and one that switches exhaustively over these unions, or keys a `Record` by them, adds the `multi_reference` arm. A host that hands its messages in part through `mergeMessages` changes nothing.
+- **`useField`**'s `chosen` and `toggle` also take a reference (the row's id, of the field's kind) and several references (one more or one less; an empty list is no value), as they take a choice and a multiple choice.
 
 ## 0.1.1 — 2026-12-16
 

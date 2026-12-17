@@ -146,10 +146,8 @@ function check(field: Field, value: FieldValue, held: FieldValue | null): FieldR
     case 'multi_choice': {
       if (value.type !== 'multi_choice') return wrong
       const ids = value.value
-      if (ids.length === 0) return { rule: 'empty' }
-      const most = Math.min(field.max ?? MAX_CHOICES, MAX_CHOICES)
-      if (ids.length > most) return { rule: 'too_many_choices', max: most }
-      if (field.min != null && ids.length < field.min) return { rule: 'too_few_choices', min: field.min }
+      const counted = countOf(ids.length, field, MAX_CHOICES, 'too_few_choices', 'too_many_choices')
+      if (counted) return counted
       for (const [i, id] of ids.entries()) {
         if (ids.slice(0, i).includes(id)) return { rule: 'repeated_choice', id }
         const refused = offered(field.options, id, held?.type === 'multi_choice' && held.value.includes(id))
@@ -163,15 +161,18 @@ function check(field: Field, value: FieldValue, held: FieldValue | null): FieldR
     case 'multi_reference': {
       if (value.type !== 'multi_reference') return wrong
       const references = value.value
-      if (references.length === 0) return { rule: 'empty' }
-      const most = Math.min(field.max ?? MAX_REFERENCES, MAX_REFERENCES)
-      if (references.length > most) return { rule: 'too_many_references', max: most }
-      if (field.min != null && references.length < field.min)
-        return { rule: 'too_few_references', min: field.min }
+      const counted = countOf(
+        references.length,
+        field,
+        MAX_REFERENCES,
+        'too_few_references',
+        'too_many_references',
+      )
+      if (counted) return counted
       for (const [i, reference] of references.entries()) {
-        if (reference.kind !== field.kind) return { rule: 'reference_kind', expected: field.kind }
         if (references.slice(0, i).some((r) => r.id === reference.id))
           return { rule: 'repeated_reference', id: reference.id }
+        if (reference.kind !== field.kind) return { rule: 'reference_kind', expected: field.kind }
       }
       return null
     }
@@ -192,6 +193,25 @@ function lengthOf(
   if (length > most) return { rule: 'too_long', max: most }
   if (min != null && length < min) return { rule: 'too_short', min }
   if (text.includes('\0')) return { rule: 'nul_character' }
+  return null
+}
+
+/**
+ * How many values a list holds against the field's `min` and `max`, its
+ * most never more than `limit`: an empty list is no value, a count out of
+ * bounds is refused with the type's own rule.
+ */
+function countOf(
+  count: number,
+  field: { min?: number | null; max?: number | null },
+  limit: number,
+  tooFew: 'too_few_choices' | 'too_few_references',
+  tooMany: 'too_many_choices' | 'too_many_references',
+): FieldRule | null {
+  const most = Math.min(field.max ?? limit, limit)
+  if (count === 0) return { rule: 'empty' }
+  if (count > most) return { rule: tooMany, max: most }
+  if (field.min != null && count < field.min) return { rule: tooFew, min: field.min }
   return null
 }
 

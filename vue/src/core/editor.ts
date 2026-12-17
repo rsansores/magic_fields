@@ -222,23 +222,25 @@ export function definitionProblems(field: Field): DefinitionProblem[] {
       if (!field.options.some((o) => !o.archived)) add('options', 'no_options')
       if (new Set(field.options.map((o) => o.id)).size !== field.options.length)
         add('options', 'repeated_option')
-      if (field.type === 'multi_choice') {
-        for (const name of ['min', 'max'] as const)
-          if ((field[name] ?? 0) > MAX_CHOICES) add(name, 'too_long', MAX_CHOICES)
-        if (field.min != null && field.max != null && field.min > field.max) add('min', 'min_above_max')
-      }
+      if (field.type === 'multi_choice') countBounds(field, MAX_CHOICES, add)
       break
     }
     case 'reference':
     case 'multi_reference':
       if (field.kind === '') add('kind', 'no_kind')
       else if (!NAME.test(field.kind) || field.kind.length > MAX_KIND) add('kind', 'bad_kind')
-      if (field.type === 'multi_reference') {
-        for (const name of ['min', 'max'] as const)
-          if ((field[name] ?? 0) > MAX_REFERENCES) add(name, 'too_long', MAX_REFERENCES)
-        if (field.min != null && field.max != null && field.min > field.max) add('min', 'min_above_max')
-      }
+      if (field.type === 'multi_reference') countBounds(field, MAX_REFERENCES, add)
       break
   }
   return found
+}
+
+/** A list's `min` and `max`: each no more than `limit`, in order. */
+function countBounds(
+  field: { min?: number | null; max?: number | null },
+  limit: number,
+  add: (setting: 'min' | 'max', problem: ProblemName, max?: number) => void,
+): void {
+  for (const name of ['min', 'max'] as const) if ((field[name] ?? 0) > limit) add(name, 'too_long', limit)
+  if (field.min != null && field.max != null && field.min > field.max) add('min', 'min_above_max')
 }

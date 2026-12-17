@@ -13,8 +13,9 @@ and sorted like any other column, and never parsed back out of a text.
 
 - **One value type** for the row, the API and the check: text, integer,
   decimal, yes or no, date, moment, email, phone, choice, multiple choice,
-  reference and several references, as JSON `{"type": "decimal", "value": "12.50"}`, with an OpenAPI
-  schema behind the `utoipa` feature.
+  reference and several references, as JSON
+  `{"type": "decimal", "value": "12.50"}`, with an OpenAPI schema behind the
+  `utoipa` feature.
 - **Your definitions, your tables.** The crate owns no table and no
   migration: your fields, their labels, order and versions stay where they
   are, and the crate reads them through a trait.

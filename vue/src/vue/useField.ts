@@ -30,7 +30,10 @@ export interface FieldState {
   cellText: ComputedRef<string>
   /** The options a person may choose: the field's offered ones, and an archived one the record holds. */
   offered: ComputedRef<FieldChoice[]>
-  /** The ids of the options chosen, for a choice or a multiple choice. */
+  /**
+   * The ids chosen: of the options, for a choice or a multiple choice; of
+   * the rows, for a reference or several references.
+   */
   chosen: ComputedRef<string[]>
   /** Sets the value; `null` clears it. */
   set(value: FieldValue | null): void
@@ -38,7 +41,11 @@ export interface FieldState {
   clear(): void
   /** Sets it to the default, or none when there is none. */
   reset(): void
-  /** Chooses the option `id` — the one of a choice, one more of a multiple choice — or unchooses it. */
+  /**
+   * Chooses `id` — the option of a choice, one more of a multiple choice,
+   * the row of a reference (of the field's kind), one more of several
+   * references — or unchooses it. A list left empty is no value.
+   */
   toggle(id: string, on?: boolean): void
 }
 
@@ -57,13 +64,21 @@ export function useField(
   const held = computed(() => toValue(options.held) ?? null)
   const fallback = computed(() => toValue(options.default) ?? null)
   const refusal = computed(() => validate(f.value, value.value, held.value))
-  const chosen = computed(() =>
-    value.value?.type === 'choice'
-      ? [value.value.value]
-      : value.value?.type === 'multi_choice'
-        ? value.value.value
-        : [],
-  )
+  const chosen = computed((): string[] => {
+    const v = value.value
+    switch (v?.type) {
+      case 'choice':
+        return [v.value]
+      case 'multi_choice':
+        return v.value
+      case 'reference':
+        return [v.value.id]
+      case 'multi_reference':
+        return v.value.map((r) => r.id)
+      default:
+        return []
+    }
+  })
   const set = (v: FieldValue | null) => {
     value.value = v
   }
@@ -93,10 +108,13 @@ export function useField(
       const now = chosen.value.includes(id)
       const want = on ?? !now
       if (want === now) return
+      const ids = want ? [...chosen.value, id] : chosen.value.filter((c) => c !== id)
       if (fd.type === 'choice') set(want ? { type: 'choice', value: id } : null)
-      if (fd.type === 'multi_choice') {
-        const ids = want ? [...chosen.value, id] : chosen.value.filter((c) => c !== id)
-        set(ids.length ? { type: 'multi_choice', value: ids } : null)
+      if (fd.type === 'multi_choice') set(ids.length ? { type: 'multi_choice', value: ids } : null)
+      if (fd.type === 'reference') set(want ? { type: 'reference', value: { kind: fd.kind, id } } : null)
+      if (fd.type === 'multi_reference') {
+        const references = ids.map((row) => ({ kind: fd.kind, id: row }))
+        set(references.length ? { type: 'multi_reference', value: references } : null)
       }
     },
   }

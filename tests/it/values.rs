@@ -945,26 +945,68 @@ async fn several_references_are_written_replaced_filtered_and_refused(pool: PgPo
         "nothing written"
     );
 
-    let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM raw.equipment e WHERE ");
+    let (other, bare) = (common::id(), common::id());
+    common::equipment(&pool, t.id, other).await;
+    common::equipment(&pool, t.id, bare).await;
     let mut tx = as_tenant(&pool, t.id).await;
+    values
+        .write(
+            &mut tx,
+            &FlatDefinitions,
+            other,
+            &[(photos, Some(of(&[files[1]])))],
+        )
+        .await
+        .unwrap();
     let fields = magic_fields::Definitions::fields(&FlatDefinitions, &mut tx, &[photos])
         .await
         .unwrap();
-    values
-        .push_filter(
-            &mut query,
-            "e.id",
-            &fields[0],
-            &Comparison::Equals(Value::Reference(Reference::new("file", files[0]))),
-        )
-        .unwrap();
-    let found: Vec<Uuid> = query
-        .build_query_scalar()
-        .fetch_all(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(found, [t.equipment], "the record that holds the row");
-    drop(tx);
+    let mut expected = [
+        (
+            Comparison::Equals(Value::Reference(Reference::new("file", files[0]))),
+            vec![t.equipment],
+        ),
+        (
+            Comparison::Equals(Value::Reference(Reference::new("file", files[1]))),
+            vec![other],
+        ),
+        (Comparison::Set, vec![t.equipment, other]),
+        (Comparison::Unset, vec![bare]),
+    ];
+    for (comparison, ids) in &mut expected {
+        let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM raw.equipment e WHERE ");
+        values
+            .push_filter(&mut query, "e.id", &fields[0], comparison)
+            .unwrap();
+        let mut found: Vec<Uuid> = query
+            .build_query_scalar()
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        found.sort();
+        ids.sort();
+        assert_eq!(&found, ids, "{comparison:?}");
+    }
+    let mut query = QueryBuilder::<Postgres>::new("");
+    for refused in [
+        Comparison::Equals(Value::Reference(Reference::new("user", files[0]))),
+        Comparison::Equals(of(&[files[0]])),
+        Comparison::Greater(Value::Reference(Reference::new("file", files[0]))),
+    ] {
+        assert!(
+            values
+                .push_filter(&mut query, "e.id", &fields[0], &refused)
+                .is_err(),
+            "{refused:?}"
+        );
+    }
+    assert!(
+        values
+            .push_sort_join(&mut query, "e.id", &fields[0], "s")
+            .is_err(),
+        "several references do not sort"
+    );
+    tx.commit().await.unwrap();
 
     write(None).await.unwrap();
     assert_eq!(count(&pool, t.equipment).await, 0, "cleared");
