@@ -12,6 +12,7 @@ import {
   MAX_EMAIL,
   MAX_INTEGER,
   MAX_PHONE,
+  MAX_REFERENCES,
   MAX_TEXT,
   MIN_DATE,
   MIN_DATETIME,
@@ -159,6 +160,21 @@ function check(field: Field, value: FieldValue, held: FieldValue | null): FieldR
     case 'reference':
       if (value.type !== 'reference') return wrong
       return value.value.kind === field.kind ? null : { rule: 'reference_kind', expected: field.kind }
+    case 'multi_reference': {
+      if (value.type !== 'multi_reference') return wrong
+      const references = value.value
+      if (references.length === 0) return { rule: 'empty' }
+      const most = Math.min(field.max ?? MAX_REFERENCES, MAX_REFERENCES)
+      if (references.length > most) return { rule: 'too_many_references', max: most }
+      if (field.min != null && references.length < field.min)
+        return { rule: 'too_few_references', min: field.min }
+      for (const [i, reference] of references.entries()) {
+        if (reference.kind !== field.kind) return { rule: 'reference_kind', expected: field.kind }
+        if (references.slice(0, i).some((r) => r.id === reference.id))
+          return { rule: 'repeated_reference', id: reference.id }
+      }
+      return null
+    }
   }
 }
 

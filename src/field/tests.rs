@@ -414,6 +414,74 @@ fn a_reference_is_of_the_fields_kind() {
 }
 
 #[test]
+fn several_references_are_rows_of_the_fields_kind_each_once() {
+    let files = |ids: &[Uuid]| {
+        Value::MultiReference(ids.iter().map(|id| Reference::new("file", *id)).collect())
+    };
+    let f = field(Rules::MultiReference {
+        kind: "file".into(),
+        min: Some(2),
+        max: Some(3),
+    });
+    ok(&f, files(&[B, A]));
+    ok(&f, files(&[A, B, OLD]));
+    assert_eq!(broken(&f, files(&[])), Rule::Empty);
+    assert_eq!(broken(&f, files(&[A])), Rule::TooFewReferences { min: 2 });
+    assert_eq!(
+        broken(&f, files(&[A, B, OLD, Uuid::nil()])),
+        Rule::TooManyReferences { max: 3 }
+    );
+    assert_eq!(
+        broken(&f, files(&[A, A])),
+        Rule::RepeatedReference { id: A }
+    );
+    assert_eq!(
+        broken(
+            &f,
+            Value::MultiReference(vec![Reference::new("file", A), Reference::new("user", B)])
+        ),
+        Rule::ReferenceKind {
+            expected: "file".into()
+        }
+    );
+    assert_eq!(
+        broken(&f, Value::Reference(Reference::new("file", A))),
+        Rule::WrongType {
+            expected: FieldType::MultiReference,
+            got: FieldType::Reference,
+        },
+        "one reference is no list of them"
+    );
+}
+
+#[test]
+fn no_field_holds_more_references_than_the_crates_limit() {
+    let ids: Vec<Uuid> = (0..=MAX_REFERENCES as u128).map(Uuid::from_u128).collect();
+    let files = |ids: &[Uuid]| {
+        Value::MultiReference(ids.iter().map(|id| Reference::new("file", *id)).collect())
+    };
+    let f = field(Rules::multi_reference("file", 1000));
+    ok(&f, files(&ids[..MAX_REFERENCES]));
+    assert_eq!(
+        broken(&f, files(&ids)),
+        Rule::TooManyReferences {
+            max: MAX_REFERENCES as u32
+        }
+    );
+    let unbounded = field(Rules::MultiReference {
+        kind: "file".into(),
+        min: None,
+        max: None,
+    });
+    assert_eq!(
+        broken(&unbounded, files(&ids)),
+        Rule::TooManyReferences {
+            max: MAX_REFERENCES as u32
+        }
+    );
+}
+
+#[test]
 fn every_type_is_its_rules() {
     let all = [
         (Rules::text(1), FieldType::Text),
@@ -439,6 +507,10 @@ fn every_type_is_its_rules() {
         (Rules::choice([]), FieldType::Choice),
         (Rules::multi_choice([]), FieldType::MultiChoice),
         (Rules::reference("user"), FieldType::Reference),
+        (
+            Rules::multi_reference("file", 10),
+            FieldType::MultiReference,
+        ),
     ];
     for (rules, t) in all {
         assert_eq!(field(rules).field_type(), t);

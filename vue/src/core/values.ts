@@ -48,6 +48,13 @@ export function sameValue(a: FieldValue | null | undefined, b: FieldValue | null
       const other = b.value as FieldReference
       return a.value.kind === other.kind && a.value.id === other.id
     }
+    case 'multi_reference': {
+      const other = b.value as FieldReference[]
+      return (
+        a.value.length === other.length &&
+        a.value.every((r, i) => r.kind === other[i]!.kind && r.id === other[i]!.id)
+      )
+    }
     default:
       return a.value === b.value
   }
@@ -83,6 +90,10 @@ export function cellText(
       return new Intl.ListFormat(options.locale, { type: 'conjunction' }).format(value.value.map(option))
     case 'reference':
       return options.labels?.reference?.(value.value, field) ?? value.value.id
+    case 'multi_reference':
+      return new Intl.ListFormat(options.locale, { type: 'conjunction' }).format(
+        value.value.map((r) => options.labels?.reference?.(r, field) ?? r.id),
+      )
   }
 }
 
@@ -134,9 +145,11 @@ export function refusalText(refusal: FieldRefusal, field: Field, options: SayOpt
       return fill(text, { expected: messages.types[refusal.expected], got: messages.types[refusal.got] })
     case 'too_short':
     case 'too_few_choices':
+    case 'too_few_references':
       return fill(text, { min: refusal.min })
     case 'too_long':
     case 'too_many_choices':
+    case 'too_many_references':
       return fill(text, { max: refusal.max })
     case 'too_many_decimals':
       return fill(text, { scale: refusal.scale })
@@ -196,6 +209,8 @@ export function toText(value: FieldValue | null | undefined): string {
       return value.value.join(',')
     case 'reference':
       return `${value.value.kind}:${value.value.id}`
+    case 'multi_reference':
+      return value.value.map((r) => `${r.kind}:${r.id}`).join(',')
   }
 }
 

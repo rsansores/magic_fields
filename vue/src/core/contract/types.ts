@@ -11,7 +11,7 @@
  * assert_eq!(serde_json::to_string(&FieldType::MultiChoice).unwrap(), "\"multi_choice\"");
  * ```
  */
-export type FieldType = "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "email" | "phone" | "choice" | "multi_choice" | "reference";
+export type FieldType = "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "email" | "phone" | "choice" | "multi_choice" | "reference" | "multi_reference";
 
 /**
  * The value a record holds for a field, tagged with its type.
@@ -20,7 +20,8 @@ export type FieldType = "text" | "integer" | "decimal" | "boolean" | "date" | "d
  * check against the field's definition (`Field::validate`).
  * JSON writes it as `{"type": …, "value": …}`: a decimal as a string (so
  * no digit is lost), a date as `YYYY-MM-DD`, a moment as RFC 3339, an
- * option by its id, a reference as `{"kind", "id"}`.
+ * option by its id, a reference as `{"kind", "id"}`, several references
+ * as a list of them.
  *
  * ```
  * use magic_fields::Value;
@@ -30,7 +31,7 @@ export type FieldType = "text" | "integer" | "decimal" | "boolean" | "date" | "d
  * assert_eq!(serde_json::to_string(&Value::Integer(7)).unwrap(), r#"{"type":"integer","value":7}"#);
  * ```
  */
-export type FieldValue = { "type": "text", "value": string } | { "type": "integer", "value": number } | { "type": "decimal", "value": string } | { "type": "boolean", "value": boolean } | { "type": "date", "value": string } | { "type": "datetime", "value": string } | { "type": "email", "value": string } | { "type": "phone", "value": string } | { "type": "choice", "value": string } | { "type": "multi_choice", "value": Array<string> } | { "type": "reference", "value": FieldReference };
+export type FieldValue = { "type": "text", "value": string } | { "type": "integer", "value": number } | { "type": "decimal", "value": string } | { "type": "boolean", "value": boolean } | { "type": "date", "value": string } | { "type": "datetime", "value": string } | { "type": "email", "value": string } | { "type": "phone", "value": string } | { "type": "choice", "value": string } | { "type": "multi_choice", "value": Array<string> } | { "type": "reference", "value": FieldReference } | { "type": "multi_reference", "value": Array<FieldReference> };
 
 /**
  * A row of a table the application declared as a kind of reference
@@ -174,7 +175,21 @@ max?: number, } | { "type": "reference",
  * The kind, as the application declared it
  * ([`Values::reference`](crate::Values::reference)).
  */
-kind: string, });
+kind: string, } | { "type": "multi_reference", 
+/**
+ * The kind, as the application declared it
+ * ([`Values::reference`](crate::Values::reference)).
+ */
+kind: string, 
+/**
+ * The fewest it may hold.
+ */
+min?: number, 
+/**
+ * The most it may hold, never more than
+ * [`MAX_REFERENCES`](crate::MAX_REFERENCES).
+ */
+max?: number, });
 
 /**
  * The rules of a field's type: what a value of it may be.
@@ -277,7 +292,21 @@ max?: number, } | { "type": "reference",
  * The kind, as the application declared it
  * ([`Values::reference`](crate::Values::reference)).
  */
-kind: string, };
+kind: string, } | { "type": "multi_reference", 
+/**
+ * The kind, as the application declared it
+ * ([`Values::reference`](crate::Values::reference)).
+ */
+kind: string, 
+/**
+ * The fewest it may hold.
+ */
+min?: number, 
+/**
+ * The most it may hold, never more than
+ * [`MAX_REFERENCES`](crate::MAX_REFERENCES).
+ */
+max?: number, };
 
 /**
  * An option of a choice: its id, and whether it is archived — kept in the
@@ -378,6 +407,18 @@ min: number, } | { "rule": "too_many_choices",
 /**
  * The most it may hold.
  */
+max: number, } | { "rule": "repeated_reference", 
+/**
+ * The key of the row.
+ */
+id: string, } | { "rule": "too_few_references", 
+/**
+ * The fewest it may hold.
+ */
+min: number, } | { "rule": "too_many_references", 
+/**
+ * The most it may hold.
+ */
 max: number, } | { "rule": "reference_kind", 
 /**
  * The field's kind.
@@ -445,6 +486,18 @@ id: string, } | { "rule": "too_few_choices",
  * The fewest it may hold.
  */
 min: number, } | { "rule": "too_many_choices", 
+/**
+ * The most it may hold.
+ */
+max: number, } | { "rule": "repeated_reference", 
+/**
+ * The key of the row.
+ */
+id: string, } | { "rule": "too_few_references", 
+/**
+ * The fewest it may hold.
+ */
+min: number, } | { "rule": "too_many_references", 
 /**
  * The most it may hold.
  */

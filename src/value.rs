@@ -74,6 +74,13 @@ pub const MAX_CHOICES: usize = 64;
 /// assert_eq!(magic_fields::MAX_KIND, 40);
 /// ```
 pub const MAX_KIND: usize = 40;
+/// The most rows a field of several references may hold, whatever its field
+/// says.
+///
+/// ```
+/// assert_eq!(magic_fields::MAX_REFERENCES, 64);
+/// ```
+pub const MAX_REFERENCES: usize = 64;
 /// The earliest date a field holds, whatever its bounds: PostgreSQL's
 /// first, 24 November 4714 BC (`-4713-11-24`).
 ///
@@ -148,6 +155,9 @@ pub enum FieldType {
     /// A row of a table the application declares: a file, a person, a
     /// record of its own.
     Reference,
+    /// Some rows of one table the application declares: the photos of an
+    /// inspection, the files of a contract.
+    MultiReference,
 }
 
 impl FieldType {
@@ -165,6 +175,7 @@ impl FieldType {
             Self::Choice => "choice",
             Self::MultiChoice => "multi_choice",
             Self::Reference => "reference",
+            Self::MultiReference => "multi_reference",
         }
     }
 }
@@ -227,7 +238,8 @@ impl Reference {
 /// check against the field's definition ([`Field::validate`](crate::Field::validate)).
 /// JSON writes it as `{"type": …, "value": …}`: a decimal as a string (so
 /// no digit is lost), a date as `YYYY-MM-DD`, a moment as RFC 3339, an
-/// option by its id, a reference as `{"kind", "id"}`.
+/// option by its id, a reference as `{"kind", "id"}`, several references
+/// as a list of them.
 ///
 /// ```
 /// use magic_fields::Value;
@@ -266,6 +278,9 @@ pub enum Value {
     MultiChoice(#[cfg_attr(test, ts(type = "Array<string>"))] Vec<Uuid>),
     /// A row of a table the application declared.
     Reference(Reference),
+    /// Rows of one table the application declared, each once, in their
+    /// order.
+    MultiReference(Vec<Reference>),
 }
 
 impl Value {
@@ -289,6 +304,7 @@ impl Value {
             Self::Choice(_) => FieldType::Choice,
             Self::MultiChoice(_) => FieldType::MultiChoice,
             Self::Reference(_) => FieldType::Reference,
+            Self::MultiReference(_) => FieldType::MultiReference,
         }
     }
 }

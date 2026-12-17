@@ -11,7 +11,7 @@ const edit = (type: string): Component =>
     ? TextInput
     : type === 'boolean'
       ? Toggle
-      : type === 'reference'
+      : type === 'reference' || type === 'multi_reference'
         ? UserPicker
         : Choices
 

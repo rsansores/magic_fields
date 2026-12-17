@@ -22,6 +22,7 @@ CREATE TABLE raw.custom_fields (
     decimals       boolean NOT NULL DEFAULT false,
     multi_value    boolean NOT NULL DEFAULT false,
     reference_kind text,
+    max_values     smallint CHECK (max_values BETWEEN 1 AND 10),
     archived_at    timestamptz,
     UNIQUE (tenant_id, id)
 );

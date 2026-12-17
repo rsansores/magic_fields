@@ -6,7 +6,7 @@ use utoipa::openapi::schema::{
 use utoipa::openapi::{KnownFormat, Ref, RefOr};
 use utoipa::{PartialSchema, ToSchema};
 
-use crate::value::{MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_TEXT};
+use crate::value::{MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_REFERENCES, MAX_TEXT};
 use crate::{Reference, Value};
 
 /// The pattern of a decimal as JSON writes it.
@@ -75,7 +75,7 @@ fn described(value: ObjectBuilder, description: &str) -> RefOr<Schema> {
 }
 
 /// Every alternative of [`Value`], in the order of [`crate::FieldType`].
-fn alternatives() -> [Alternative; 11] {
+fn alternatives() -> [Alternative; 12] {
     let integer = ObjectBuilder::new()
         .schema_type(Type::Integer)
         .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
@@ -99,6 +99,14 @@ fn alternatives() -> [Alternative; 11] {
         .unique_items(true)
         .description(Some(
             "The ids of the options chosen, each once, in the order the record holds them.",
+        ));
+    let references = ArrayBuilder::new()
+        .items(Ref::from_schema_name(Reference::name()))
+        .min_items(Some(1))
+        .max_items(Some(MAX_REFERENCES))
+        .unique_items(true)
+        .description(Some(
+            "The rows referenced, all of the field's kind, each once, in the order the record holds them.",
         ));
     [
         Alternative::new(
@@ -179,6 +187,12 @@ fn alternatives() -> [Alternative; 11] {
             "reference",
             "The value of a field whose value is a row of a kind the application declares.",
             Ref::from_schema_name(Reference::name()),
+        ),
+        Alternative::new(
+            "FieldValueMultiReference",
+            "multi_reference",
+            "The value of a field whose value is one or more rows of a kind the application declares.",
+            references.build(),
         ),
     ]
 }

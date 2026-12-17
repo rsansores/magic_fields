@@ -50,6 +50,16 @@ fn every() -> Vec<(Value, Json)> {
             Value::Reference(Reference::new("user", ID)),
             json!({"type": "reference", "value": {"kind": "user", "id": ID}}),
         ),
+        (
+            Value::MultiReference(vec![
+                Reference::new("file", ID),
+                Reference::new("file", Uuid::nil()),
+            ]),
+            json!({"type": "multi_reference", "value": [
+                {"kind": "file", "id": ID},
+                {"kind": "file", "id": Uuid::nil()},
+            ]}),
+        ),
     ]
 }
 

@@ -40,6 +40,7 @@ describe('a cell', () => {
       'Small',
       'Small and Large',
       'Ana',
+      'Ana and Ana',
     ])
   })
 
@@ -149,6 +150,11 @@ describe('a record’s changes', () => {
         { type: 'reference', value: { kind: 'file', id: 'a' } },
       ),
     ).toBe(false)
+    const files = (...ids: string[]) =>
+      ({ type: 'multi_reference', value: ids.map((id) => ({ kind: 'file', id })) }) as const
+    expect(sameValue(files('a', 'b'), files('a', 'b'))).toBe(true)
+    expect(sameValue(files('a', 'b'), files('b', 'a'))).toBe(false)
+    expect(sameValue(files('a'), files('a', 'b'))).toBe(false)
     expect(sameValue(null, undefined)).toBe(true)
     expect(sameValue({ type: 'integer', value: 1 }, { type: 'decimal', value: '1' })).toBe(false)
   })

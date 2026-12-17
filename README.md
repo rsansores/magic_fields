@@ -12,8 +12,8 @@ is a foreign key; so a value is checked against its field, indexed, filtered
 and sorted like any other column, and never parsed back out of a text.
 
 - **One value type** for the row, the API and the check: text, integer,
-  decimal, yes or no, date, moment, email, phone, choice, multiple choice and
-  reference, as JSON `{"type": "decimal", "value": "12.50"}`, with an OpenAPI
+  decimal, yes or no, date, moment, email, phone, choice, multiple choice,
+  reference and several references, as JSON `{"type": "decimal", "value": "12.50"}`, with an OpenAPI
   schema behind the `utoipa` feature.
 - **Your definitions, your tables.** The crate owns no table and no
   migration: your fields, their labels, order and versions stay where they
@@ -140,6 +140,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo run --ex
 | `choice` | `value_option_id` | one of the field's options; an archived one only where it was held |
 | `multi_choice` | a row per option | some of them, each once, as few and as many as the field says |
 | `reference` | `value_<kind>_id` | a row of the field's kind, which its foreign key checks |
+| `multi_reference` | a row per row referenced | rows of the field's kind, each once, as few and as many as the field says (at most `MAX_REFERENCES`) |
 
 ## In the browser: `magic_fields_vue`
 

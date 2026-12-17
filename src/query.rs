@@ -12,7 +12,8 @@ use crate::{Field, FieldType, Rules, Value, Values};
 /// What each type takes: every type is [`Set`](Self::Set) or
 /// [`Unset`](Self::Unset) and [`Equals`](Self::Equals) a value of its type
 /// (a multiple choice `Equals` a [`Value::Choice`] when it holds that
-/// option); the texts, numbers, dates and moments are ordered too, and take
+/// option, several references a [`Value::Reference`] when they hold that
+/// row); the texts, numbers, dates and moments are ordered too, and take
 /// the rest.
 ///
 /// ```
@@ -24,7 +25,8 @@ use crate::{Field, FieldType, Rules, Value, Values};
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Comparison {
-    /// The record holds this value (a multiple choice: this option).
+    /// The record holds this value (a multiple choice: this option; several
+    /// references: this row).
     Equals(Value),
     /// The record's value is less than this one.
     Less(Value),
@@ -256,7 +258,9 @@ impl Values {
                 Rules::DateTime { .. } => "value_ts",
                 Rules::Boolean => "value_bool",
                 Rules::Choice { .. } | Rules::MultiChoice { .. } => "value_option_id",
-                Rules::Reference { kind } => return self.reference_column(field, kind).ok(),
+                Rules::Reference { kind } | Rules::MultiReference { kind, .. } => {
+                    return self.reference_column(field, kind).ok()
+                }
             }
             .to_owned(),
         )
@@ -287,10 +291,16 @@ fn bind_of(field: &Field, value: &Value) -> Option<Bind> {
         (FieldType::DateTime, Value::DateTime(t)) => Bind::Ts(*t),
         (FieldType::Boolean, Value::Boolean(b)) => Bind::Bool(*b),
         (FieldType::Choice | FieldType::MultiChoice, Value::Choice(id)) => Bind::Id(*id),
-        (FieldType::Reference, Value::Reference(r)) => match field.rules() {
-            Rules::Reference { kind } if kind == r.kind() => Bind::Id(r.id()),
-            _ => return None,
-        },
+        (FieldType::Reference | FieldType::MultiReference, Value::Reference(r)) => {
+            match field.rules() {
+                Rules::Reference { kind } | Rules::MultiReference { kind, .. }
+                    if kind == r.kind() =>
+                {
+                    Bind::Id(r.id())
+                }
+                _ => return None,
+            }
+        }
         _ => return None,
     })
 }

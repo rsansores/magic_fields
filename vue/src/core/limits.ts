@@ -11,6 +11,8 @@ export const MAX_PHONE = 32
 export const MAX_INTEGER = Number.MAX_SAFE_INTEGER
 /** The most options a multiple choice may hold, whatever its field says. */
 export const MAX_CHOICES = 64
+/** The most rows a field of several references may hold, whatever its field says. */
+export const MAX_REFERENCES = 64
 /** The most characters a reference kind's name may have. */
 export const MAX_KIND = 40
 /** The most characters a pattern's source may have. */

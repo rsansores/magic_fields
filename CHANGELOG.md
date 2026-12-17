@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 — unreleased
+
+A field that holds several rows of one kind — the photos of an inspection, the files of a contract. It only adds: no JSON a value, a definition or a refusal of 0.1.1 reads or writes changes, nor what `magic_fields_create_values` creates, and a table of values created by 0.1.0 or 0.1.1 holds the new type as it is (a row per reference, by `ordinal`).
+
+- **`FieldType::MultiReference`** (`multi_reference`), **`Rules::MultiReference { kind, min, max }`** (and **`Rules::multi_reference(kind, max)`**) and **`Value::MultiReference(Vec<Reference>)`**, written as JSON `{"type": "multi_reference", "value": [{"kind", "id"}, …]}`. A field holds from one to `max` rows of its kind, never more than **`MAX_REFERENCES`** (64), each once.
+- Its refusals: `empty` for none, **`Rule::TooFewReferences { min }`**, **`Rule::TooManyReferences { max }`**, **`Rule::RepeatedReference { id }`**, `reference_kind` for a row of another kind, and `reference_not_found` from the foreign key, as for one reference.
+- **`Values`** writes it a row per reference, in its order, deleting what it no longer holds, and reads it back in that order; **`Values::push_filter`** takes `Comparison::Equals(Value::Reference(…))` for a record that holds that row, and `Set` / `Unset`. It does not sort, as a multiple choice does not.
+- With the `utoipa` feature, `FieldValue` gains the described alternative **`FieldValueMultiReference`**: an array of `FieldReference`, from 1 to 64 items, unique, mapped by its discriminator. `FieldRule` gains the three rules.
+- **`magic_fields_vue`**: the generated types, `validate` (rule for rule, held to the crate's verdicts), `sameValue`, `cellText` (the rows' names as a list), `refusalText`, `toText`, `MAX_REFERENCES`, the English words, and the editor's `multi_reference` (its kind, `min` and `max`, and their problems); `FIELD_TYPES` holds it, so the dispatcher draws it with the component the host registers for it, and `missingComponents` reports one not registered.
+- A consumer that matches on `FieldType`, `Value`, `Rules` or `Rule` (all `#[non_exhaustive]`) keeps compiling; a value of the new type reaches its catch-all arm.
+
 ## 0.1.1 — 2026-12-16
 
 The schema of a value, for a strict reader of an OpenAPI document. No JSON a value, a definition or a refusal reads or writes changes, nor any public item.

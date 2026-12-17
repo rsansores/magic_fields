@@ -858,3 +858,114 @@ async fn the_field_a_foreign_key_refuses_is_named_among_several(pool: PgPool) {
             .unwrap();
     assert_eq!(n, 0, "nothing of a refused write is written");
 }
+
+#[sqlx::test]
+async fn several_references_are_written_replaced_filtered_and_refused(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let photos = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            reference_kind: Some("file"),
+            max_values: Some(3),
+            ..ff("Reference", "photos")
+        },
+    )
+    .await;
+    let mut files = vec![t.file];
+    for _ in 0..3 {
+        let file = common::id();
+        sqlx::query("INSERT INTO raw.files (id, tenant_id) VALUES ($1, $2)")
+            .bind(file)
+            .bind(t.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        files.push(file);
+    }
+    let of = |ids: &[Uuid]| {
+        Value::MultiReference(ids.iter().map(|id| Reference::new("file", *id)).collect())
+    };
+    let values = flat_values();
+    let write = |value: Option<Value>| {
+        let (pool, values) = (pool.clone(), values.clone());
+        async move {
+            let mut tx = as_tenant(&pool, t.id).await;
+            let written = values
+                .write(&mut tx, &FlatDefinitions, t.equipment, &[(photos, value)])
+                .await;
+            tx.commit().await.unwrap();
+            written
+        }
+    };
+    let read = || {
+        let (pool, values) = (pool.clone(), values.clone());
+        async move {
+            let mut tx = as_tenant(&pool, t.id).await;
+            let fields = magic_fields::Definitions::fields(&FlatDefinitions, &mut tx, &[photos])
+                .await
+                .unwrap();
+            values
+                .read(&mut tx, &fields, t.equipment)
+                .await
+                .unwrap()
+                .remove(&photos)
+        }
+    };
+
+    write(Some(of(&files[..3]))).await.unwrap();
+    assert_eq!(read().await, Some(of(&files[..3])), "in their order");
+    assert_eq!(count(&pool, t.equipment).await, 3, "a row per reference");
+
+    write(Some(of(&[files[3], files[0]]))).await.unwrap();
+    assert_eq!(read().await, Some(of(&[files[3], files[0]])));
+    assert_eq!(
+        count(&pool, t.equipment).await,
+        2,
+        "what is no longer held is deleted"
+    );
+
+    let e = write(Some(of(&files))).await.unwrap_err();
+    assert_eq!(
+        refused(e),
+        [("photos".to_owned(), Rule::TooManyReferences { max: 3 })]
+    );
+    let e = write(Some(of(&[files[1], common::id()])))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused(e),
+        [("photos".to_owned(), Rule::ReferenceNotFound)],
+        "a row not there is the field's refusal"
+    );
+    assert_eq!(
+        read().await,
+        Some(of(&[files[3], files[0]])),
+        "nothing written"
+    );
+
+    let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM raw.equipment e WHERE ");
+    let mut tx = as_tenant(&pool, t.id).await;
+    let fields = magic_fields::Definitions::fields(&FlatDefinitions, &mut tx, &[photos])
+        .await
+        .unwrap();
+    values
+        .push_filter(
+            &mut query,
+            "e.id",
+            &fields[0],
+            &Comparison::Equals(Value::Reference(Reference::new("file", files[0]))),
+        )
+        .unwrap();
+    let found: Vec<Uuid> = query
+        .build_query_scalar()
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(found, [t.equipment], "the record that holds the row");
+    drop(tx);
+
+    write(None).await.unwrap();
+    assert_eq!(count(&pool, t.equipment).await, 0, "cleared");
+}

@@ -69,7 +69,8 @@ pub trait Definitions: Send + Sync {
 ///
 /// It is declared as it was created: the table, the records' table, their
 /// key column, the leading columns, and the kinds of reference. The values
-/// of a field are one row each — a multiple choice one per option — in
+/// of a field are one row each — a multiple choice one per option, several
+/// references one per row referenced — in
 /// the column of its type, keyed by the record (`owner_id`), the field
 /// (`field_id`) and their order (`ordinal`).
 ///
@@ -236,6 +237,9 @@ impl Values {
             let record = records.entry(owner).or_default();
             match (record.get_mut(&field.id()), read) {
                 (Some(Value::MultiChoice(held)), Value::MultiChoice(more)) => held.extend(more),
+                (Some(Value::MultiReference(held)), Value::MultiReference(more)) => {
+                    held.extend(more)
+                }
                 (_, read) => {
                     record.insert(field.id(), read);
                 }
@@ -252,7 +256,8 @@ impl Values {
     /// in a savepoint, so a refusal of the database (a reference to a row
     /// that is not there) leaves the caller's transaction as it was. The
     /// values are upserted in one statement, a multiple choice a row per
-    /// option, and what they no longer hold deleted in another.
+    /// option and several references a row per row referenced, and what
+    /// they no longer hold deleted in another.
     ///
     /// Only the fields in `changes` are checked, `required` too: a field
     /// left out keeps what the record holds, or stays without a value. An
@@ -425,6 +430,10 @@ impl Values {
         Ok(match value {
             None => Vec::new(),
             Some(Value::MultiChoice(ids)) => ids.iter().map(|id| Cell::Option(*id)).collect(),
+            Some(Value::MultiReference(references)) => references
+                .iter()
+                .map(|r| Ok(Cell::Ref(self.kind_at(field, r.kind())?, r.id())))
+                .collect::<Result<_, Error>>()?,
             Some(value) => vec![self.cell(field, value)?],
         })
     }
@@ -474,7 +483,9 @@ impl Values {
             Value::DateTime(t) => Cell::Ts(*t),
             Value::Choice(id) => Cell::Option(*id),
             Value::Reference(r) => Cell::Ref(self.kind_at(field, r.kind())?, r.id()),
-            Value::MultiChoice(_) => unreachable!("a multiple choice is a cell per option"),
+            Value::MultiChoice(_) | Value::MultiReference(_) => {
+                unreachable!("a multiple choice or reference is a cell per option or row")
+            }
         })
     }
 
@@ -545,6 +556,11 @@ impl Values {
                 let at = self.kind_at(field, kind)?;
                 row.try_get::<Option<Uuid>, _>(8 + at)?
                     .map(|id| Value::Reference(crate::Reference::new(kind.clone(), id)))
+            }
+            Rules::MultiReference { kind, .. } => {
+                let at = self.kind_at(field, kind)?;
+                row.try_get::<Option<Uuid>, _>(8 + at)?
+                    .map(|id| Value::MultiReference(vec![crate::Reference::new(kind.clone(), id)]))
             }
         };
         value.ok_or_else(stored)

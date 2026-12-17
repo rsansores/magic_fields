@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::field::{MAX_PATTERN, PATTERN_SIZE_LIMIT};
 use crate::value::{
     MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_DECIMAL_TEXT, MAX_EMAIL, MAX_INTEGER, MAX_KIND,
-    MAX_PHONE, MAX_TEXT, MIN_DATE, MIN_DATETIME,
+    MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
 };
 use crate::{Choice, Field, FieldType, Pattern, Reference, Refused, Rule, Rules, Value};
 
@@ -116,6 +116,14 @@ fn fields() -> Vec<Field> {
             },
         ),
         field("driver", Rules::reference("user")),
+        field(
+            "photos",
+            Rules::MultiReference {
+                kind: "file".into(),
+                min: Some(2),
+                max: Some(3),
+            },
+        ),
     ]
 }
 
@@ -171,6 +179,15 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
         max: Some(100),
     });
     let ids = |n: u128| (1..=n).map(Uuid::from_u128).collect::<Vec<_>>();
+    let photos = of("photos");
+    let files = |ids: &[Uuid]| {
+        Value::MultiReference(ids.iter().map(|id| Reference::new("file", *id)).collect())
+    };
+    let any_files = bare(Rules::MultiReference {
+        kind: "file".into(),
+        min: None,
+        max: None,
+    });
     vec![
         // Required, and no value.
         ("a required field with no value", plate.clone(), None, None),
@@ -775,6 +792,65 @@ fn cases() -> Vec<(&'static str, Field, Option<Value>, Option<Value>)> {
             Some(Value::Reference(Reference::new("file", A))),
             None,
         ),
+        // Several references.
+        (
+            "references of the field's kind",
+            photos.clone(),
+            Some(files(&[B, A])),
+            None,
+        ),
+        ("no references", photos.clone(), Some(files(&[])), None),
+        (
+            "fewer references than its fewest",
+            photos.clone(),
+            Some(files(&[A])),
+            None,
+        ),
+        (
+            "references at its most",
+            photos.clone(),
+            Some(files(&[A, B, OLD])),
+            None,
+        ),
+        (
+            "more references than its most",
+            photos.clone(),
+            Some(files(&[A, B, OLD, NONE])),
+            None,
+        ),
+        (
+            "a row referenced twice",
+            photos.clone(),
+            Some(files(&[A, A])),
+            None,
+        ),
+        (
+            "a reference of another kind among them",
+            photos.clone(),
+            Some(Value::MultiReference(vec![
+                Reference::new("file", A),
+                Reference::new("user", B),
+            ])),
+            None,
+        ),
+        (
+            "one reference for several",
+            photos,
+            Some(Value::Reference(Reference::new("file", A))),
+            None,
+        ),
+        (
+            "references past the crate's most",
+            any_files.clone(),
+            Some(files(&ids(MAX_REFERENCES as u128 + 1))),
+            None,
+        ),
+        (
+            "references at the crate's most",
+            any_files,
+            Some(files(&ids(MAX_REFERENCES as u128))),
+            None,
+        ),
     ]
 }
 
@@ -785,7 +861,7 @@ fn the_json_the_package_reads_is_the_contract() {
     const TEST: &str = "the_json_the_package_reads_is_the_contract";
     let fields = fields();
     let types: Vec<FieldType> = fields.iter().map(Field::field_type).collect();
-    assert_eq!(types.len(), 11, "a field of every type");
+    assert_eq!(types.len(), 12, "a field of every type");
     for (i, t) in types.iter().enumerate() {
         assert!(!types[..i].contains(t), "{t} twice");
     }
@@ -807,6 +883,7 @@ fn the_json_the_package_reads_is_the_contract() {
         Value::Choice(A),
         Value::MultiChoice(vec![A, B]),
         Value::Reference(Reference::new("user", A)),
+        Value::MultiReference(vec![Reference::new("file", A), Reference::new("file", B)]),
     ];
     for (field, value) in fields.iter().zip(&values) {
         field.validate(Some(value), None).unwrap();
@@ -824,6 +901,7 @@ fn the_json_the_package_reads_is_the_contract() {
             "MAX_PHONE": MAX_PHONE,
             "MAX_INTEGER": MAX_INTEGER,
             "MAX_CHOICES": MAX_CHOICES,
+            "MAX_REFERENCES": MAX_REFERENCES,
             "MAX_KIND": MAX_KIND,
             "MAX_PATTERN": MAX_PATTERN,
             "PATTERN_SIZE_LIMIT": PATTERN_SIZE_LIMIT,
@@ -876,6 +954,9 @@ fn the_package_refuses_what_the_crate_refuses() {
         "too_few_choices",
         "too_many_choices",
         "reference_kind",
+        "repeated_reference",
+        "too_few_references",
+        "too_many_references",
     ] {
         assert!(names.iter().any(|n| n == rule), "no case breaks {rule}");
     }

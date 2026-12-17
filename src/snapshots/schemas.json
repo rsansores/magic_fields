@@ -87,7 +87,7 @@
           "type": "object"
         },
         {
-          "description": "The value is an empty text or no option at all: no value is written\nas none.",
+          "description": "The value is an empty text, no option or no reference at all: no\nvalue is written as none.",
           "properties": {
             "rule": {
               "enum": [
@@ -388,6 +388,71 @@
           "type": "object"
         },
         {
+          "description": "The row is referenced twice.",
+          "properties": {
+            "id": {
+              "description": "The key of the row.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "rule": {
+              "enum": [
+                "repeated_reference"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Fewer rows are referenced than `min`.",
+          "properties": {
+            "min": {
+              "description": "The fewest it may hold.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rule": {
+              "enum": [
+                "too_few_references"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "min",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "More rows are referenced than `max`.",
+          "properties": {
+            "max": {
+              "description": "The most it may hold.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rule": {
+              "enum": [
+                "too_many_references"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "max",
+            "rule"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The reference is of another kind than the field's.",
           "properties": {
             "expected": {
@@ -438,7 +503,8 @@
         "phone",
         "choice",
         "multi_choice",
-        "reference"
+        "reference",
+        "multi_reference"
       ],
       "type": "string"
     },
@@ -454,6 +520,7 @@
           "email": "#/components/schemas/FieldValueEmail",
           "integer": "#/components/schemas/FieldValueInteger",
           "multi_choice": "#/components/schemas/FieldValueMultiChoice",
+          "multi_reference": "#/components/schemas/FieldValueMultiReference",
           "phone": "#/components/schemas/FieldValuePhone",
           "reference": "#/components/schemas/FieldValueReference",
           "text": "#/components/schemas/FieldValueText"
@@ -493,6 +560,9 @@
         },
         {
           "$ref": "#/components/schemas/FieldValueReference"
+        },
+        {
+          "$ref": "#/components/schemas/FieldValueMultiReference"
         }
       ]
     },
@@ -669,6 +739,33 @@
           "items": {
             "format": "uuid",
             "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "FieldValueMultiReference": {
+      "description": "The value of a field whose value is one or more rows of a kind the application declares.",
+      "properties": {
+        "type": {
+          "description": "The type of the field the value is for, which says what `value` holds.",
+          "enum": [
+            "multi_reference"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "The rows referenced, all of the field's kind, each once, in the order the record holds them.",
+          "items": {
+            "$ref": "#/components/schemas/FieldReference"
           },
           "maxItems": 64,
           "minItems": 1,
