@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fields from './contract/fixtures/fields.js'
 import values from './contract/fixtures/values.js'
-import type { Field, FieldValue } from './contract/types.js'
+import type { Field, FieldReference, FieldValue } from './contract/types.js'
 import { mergeMessages, englishMessages } from './messages.js'
 import { validate } from './validate.js'
 import {
@@ -23,7 +23,10 @@ const labels = {
     ({ '0193a4b2-7c00-7000-8000-000000000001': 'Small', '0193a4b2-7c00-7000-8000-000000000002': 'Large' })[
       id
     ] ?? '?',
-  reference: () => 'Ana',
+  reference: (reference: FieldReference) =>
+    ({ '0193a4b2-7c00-7000-8000-000000000001': 'Ana', '0193a4b2-7c00-7000-8000-000000000002': 'Luis' })[
+      reference.id
+    ] ?? '?',
 }
 
 describe('a cell', () => {
@@ -40,6 +43,7 @@ describe('a cell', () => {
       'Small',
       'Small and Large',
       'Ana',
+      'Ana and Luis',
     ])
   })
 
@@ -149,6 +153,11 @@ describe('a record’s changes', () => {
         { type: 'reference', value: { kind: 'file', id: 'a' } },
       ),
     ).toBe(false)
+    const files = (...ids: string[]) =>
+      ({ type: 'multi_reference', value: ids.map((id) => ({ kind: 'file', id })) }) as const
+    expect(sameValue(files('a', 'b'), files('a', 'b'))).toBe(true)
+    expect(sameValue(files('a', 'b'), files('b', 'a'))).toBe(false)
+    expect(sameValue(files('a'), files('a', 'b'))).toBe(false)
     expect(sameValue(null, undefined)).toBe(true)
     expect(sameValue({ type: 'integer', value: 1 }, { type: 'decimal', value: '1' })).toBe(false)
   })

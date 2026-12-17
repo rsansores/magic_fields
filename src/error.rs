@@ -88,8 +88,8 @@ pub enum Rule {
         /// The value's.
         got: FieldType,
     },
-    /// The value is an empty text or no option at all: no value is written
-    /// as none.
+    /// The value is an empty text, no option or no reference at all: no
+    /// value is written as none.
     #[error("an empty value is no value")]
     Empty,
     /// The text has fewer characters than `min`.
@@ -172,6 +172,25 @@ pub enum Rule {
     /// More options are chosen than `max`.
     #[error("at most {max} options")]
     TooManyChoices {
+        /// The most it may hold.
+        max: u32,
+    },
+    /// The row is referenced twice.
+    #[error("{id} is referenced twice")]
+    RepeatedReference {
+        /// The key of the row.
+        #[cfg_attr(test, ts(type = "string"))]
+        id: Uuid,
+    },
+    /// Fewer rows are referenced than `min`.
+    #[error("at least {min} references")]
+    TooFewReferences {
+        /// The fewest it may hold.
+        min: u32,
+    },
+    /// More rows are referenced than `max`.
+    #[error("at most {max} references")]
+    TooManyReferences {
         /// The most it may hold.
         max: u32,
     },

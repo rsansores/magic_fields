@@ -5,7 +5,7 @@
 
 import type { Field, FieldChoice, FieldType, FieldValue } from './contract/types.js'
 import { compareDecimal, isDecimal } from './decimal.js'
-import { MAX_CHOICES, MAX_KIND, MAX_PATTERN, MAX_TEXT } from './limits.js'
+import { MAX_CHOICES, MAX_KIND, MAX_PATTERN, MAX_REFERENCES, MAX_TEXT } from './limits.js'
 import { dateKey, readMoment } from './moments.js'
 import { compilePattern } from './pattern.js'
 import { validate } from './validate.js'
@@ -23,6 +23,7 @@ export const FIELD_TYPES: readonly FieldType[] = [
   'choice',
   'multi_choice',
   'reference',
+  'multi_reference',
 ]
 
 /**
@@ -72,6 +73,12 @@ export function settingsOf(type: FieldType): Setting[] {
       ]
     case 'reference':
       return [{ name: 'kind', kind: 'kind' }]
+    case 'multi_reference':
+      return [
+        { name: 'kind', kind: 'kind' },
+        { name: 'min', kind: 'count', most: MAX_REFERENCES },
+        { name: 'max', kind: 'count', most: MAX_REFERENCES },
+      ]
     case 'boolean':
     case 'email':
     case 'phone':
@@ -86,6 +93,7 @@ export function newField(id: string, key: string, type: FieldType, kind = ''): F
     case 'multi_choice':
       return { id, key, required: false, type, options: [] }
     case 'reference':
+    case 'multi_reference':
       return { id, key, required: false, type, kind }
     default:
       return { id, key, required: false, type } as Field
@@ -95,7 +103,7 @@ export function newField(id: string, key: string, type: FieldType, kind = ''): F
 /** `field` as a field of `type`: its id, key and whether it is required kept, its options kept between choices, every other setting dropped. */
 export function changeType(field: Field, type: FieldType): Field {
   if (field.type === type) return field
-  const next = newField(field.id, field.key, type, field.type === 'reference' ? field.kind : '')
+  const next = newField(field.id, field.key, type, 'kind' in field ? field.kind : '')
   next.required = field.required ?? false
   const options = 'options' in field ? field.options : null
   return options && (next.type === 'choice' || next.type === 'multi_choice') ? { ...next, options } : next
@@ -214,17 +222,25 @@ export function definitionProblems(field: Field): DefinitionProblem[] {
       if (!field.options.some((o) => !o.archived)) add('options', 'no_options')
       if (new Set(field.options.map((o) => o.id)).size !== field.options.length)
         add('options', 'repeated_option')
-      if (field.type === 'multi_choice') {
-        for (const name of ['min', 'max'] as const)
-          if ((field[name] ?? 0) > MAX_CHOICES) add(name, 'too_long', MAX_CHOICES)
-        if (field.min != null && field.max != null && field.min > field.max) add('min', 'min_above_max')
-      }
+      if (field.type === 'multi_choice') countBounds(field, MAX_CHOICES, add)
       break
     }
     case 'reference':
+    case 'multi_reference':
       if (field.kind === '') add('kind', 'no_kind')
       else if (!NAME.test(field.kind) || field.kind.length > MAX_KIND) add('kind', 'bad_kind')
+      if (field.type === 'multi_reference') countBounds(field, MAX_REFERENCES, add)
       break
   }
   return found
+}
+
+/** A list's `min` and `max`: each no more than `limit`, in order. */
+function countBounds(
+  field: { min?: number | null; max?: number | null },
+  limit: number,
+  add: (setting: 'min' | 'max', problem: ProblemName, max?: number) => void,
+): void {
+  for (const name of ['min', 'max'] as const) if ((field[name] ?? 0) > limit) add(name, 'too_long', limit)
+  if (field.min != null && field.max != null && field.min > field.max) add('min', 'min_above_max')
 }

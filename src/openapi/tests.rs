@@ -78,8 +78,8 @@ fn every_alternative_of_a_value_is_a_described_component_its_tag_maps_to() {
         .values()
         .map(|reference| reference.as_str().unwrap())
         .collect();
-    assert_eq!(items.len(), 11, "an alternative per type");
-    assert_eq!(one_of.len(), 11, "no alternative twice");
+    assert_eq!(items.len(), 12, "an alternative per type");
+    assert_eq!(one_of.len(), 12, "no alternative twice");
     assert_eq!(one_of, mapped, "the mapping names every alternative");
 
     for (tag, alternative) in alternatives(&schemas) {

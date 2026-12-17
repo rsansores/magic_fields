@@ -12,7 +12,7 @@ describe('the package’s checks', () => {
 
   it('break every rule the crate checks before the database', () => {
     const rules = new Set(verdicts.flatMap((v) => (v.refused ? [v.refused.rule] : [])))
-    expect(rules.size).toBe(19)
+    expect(rules.size).toBe(22)
   })
 })
 

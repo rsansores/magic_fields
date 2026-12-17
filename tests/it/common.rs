@@ -102,15 +102,16 @@ pub struct FlatField<'a> {
     pub decimals: bool,
     pub multi_value: bool,
     pub reference_kind: Option<&'a str>,
+    pub max_values: Option<i16>,
 }
 
 pub async fn flat_field(pool: &PgPool, tenant: Uuid, f: FlatField<'_>) -> Uuid {
     let field = id();
     sqlx::query(
         "INSERT INTO raw.custom_fields (id, tenant_id, key, field_type, regexp, min_length,
-             max_length, is_required, position, decimals, multi_value, reference_kind)
+             max_length, is_required, position, decimals, multi_value, reference_kind, max_values)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-                 (SELECT count(*) + 1 FROM raw.custom_fields WHERE tenant_id = $2), $9, $10, $11)",
+                 (SELECT count(*) + 1 FROM raw.custom_fields WHERE tenant_id = $2), $9, $10, $11, $12)",
     )
     .bind(field)
     .bind(tenant)
@@ -123,6 +124,7 @@ pub async fn flat_field(pool: &PgPool, tenant: Uuid, f: FlatField<'_>) -> Uuid {
     .bind(f.decimals)
     .bind(f.multi_value)
     .bind(f.reference_kind)
+    .bind(f.max_values)
     .execute(pool)
     .await
     .unwrap();
@@ -158,7 +160,7 @@ impl Definitions for FlatDefinitions {
     ) -> Result<Vec<Field>, sqlx::Error> {
         let rows = sqlx::query(
             "SELECT f.id, f.key, f.field_type, f.regexp, f.min_length, f.max_length, f.is_required,
-                    f.decimals, f.multi_value, f.reference_kind,
+                    f.decimals, f.multi_value, f.reference_kind, f.max_values,
                     coalesce(array_agg(o.id ORDER BY o.position) FILTER (WHERE o.id IS NOT NULL), '{}') AS options,
                     coalesce(array_agg(o.archived_at IS NOT NULL ORDER BY o.position)
                         FILTER (WHERE o.id IS NOT NULL), '{}') AS archived
@@ -208,7 +210,13 @@ impl Definitions for FlatDefinitions {
                     "Phone" => Rules::Phone,
                     "List" if row.try_get("multi_value")? => Rules::multi_choice(choices),
                     "List" => Rules::choice(choices),
-                    "Reference" => Rules::reference(row.try_get::<String, _>("reference_kind")?),
+                    "Reference" => {
+                        let kind = row.try_get::<String, _>("reference_kind")?;
+                        match row.try_get::<Option<i16>, _>("max_values")? {
+                            Some(max) => Rules::multi_reference(kind, max as u32),
+                            None => Rules::reference(kind),
+                        }
+                    }
                     other => unreachable!("{other}"),
                 };
                 Ok(

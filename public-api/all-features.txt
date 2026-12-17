@@ -58,6 +58,7 @@ pub magic_fields::FieldType::Decimal
 pub magic_fields::FieldType::Email
 pub magic_fields::FieldType::Integer
 pub magic_fields::FieldType::MultiChoice
+pub magic_fields::FieldType::MultiReference
 pub magic_fields::FieldType::Phone
 pub magic_fields::FieldType::Reference
 pub magic_fields::FieldType::Text
@@ -127,9 +128,13 @@ pub magic_fields::Rule::ReferenceKind::expected: alloc::string::String
 pub magic_fields::Rule::ReferenceNotFound
 pub magic_fields::Rule::RepeatedChoice
 pub magic_fields::Rule::RepeatedChoice::id: uuid::Uuid
+pub magic_fields::Rule::RepeatedReference
+pub magic_fields::Rule::RepeatedReference::id: uuid::Uuid
 pub magic_fields::Rule::Required
 pub magic_fields::Rule::TooFewChoices
 pub magic_fields::Rule::TooFewChoices::min: u32
+pub magic_fields::Rule::TooFewReferences
+pub magic_fields::Rule::TooFewReferences::min: u32
 pub magic_fields::Rule::TooLarge
 pub magic_fields::Rule::TooLarge::max: magic_fields::Value
 pub magic_fields::Rule::TooLong
@@ -138,6 +143,8 @@ pub magic_fields::Rule::TooManyChoices
 pub magic_fields::Rule::TooManyChoices::max: u32
 pub magic_fields::Rule::TooManyDecimals
 pub magic_fields::Rule::TooManyDecimals::scale: u32
+pub magic_fields::Rule::TooManyReferences
+pub magic_fields::Rule::TooManyReferences::max: u32
 pub magic_fields::Rule::TooPrecise
 pub magic_fields::Rule::TooShort
 pub magic_fields::Rule::TooShort::min: u32
@@ -194,6 +201,10 @@ pub magic_fields::Rules::MultiChoice
 pub magic_fields::Rules::MultiChoice::max: core::option::Option<u32>
 pub magic_fields::Rules::MultiChoice::min: core::option::Option<u32>
 pub magic_fields::Rules::MultiChoice::options: alloc::vec::Vec<magic_fields::Choice>
+pub magic_fields::Rules::MultiReference
+pub magic_fields::Rules::MultiReference::kind: alloc::string::String
+pub magic_fields::Rules::MultiReference::max: core::option::Option<u32>
+pub magic_fields::Rules::MultiReference::min: core::option::Option<u32>
 pub magic_fields::Rules::Phone
 pub magic_fields::Rules::Reference
 pub magic_fields::Rules::Reference::kind: alloc::string::String
@@ -207,6 +218,7 @@ pub fn magic_fields::Rules::decimal() -> Self
 pub fn magic_fields::Rules::field_type(&self) -> magic_fields::FieldType
 pub fn magic_fields::Rules::integer() -> Self
 pub fn magic_fields::Rules::multi_choice(impl core::iter::traits::collect::IntoIterator<Item = magic_fields::Choice>) -> Self
+pub fn magic_fields::Rules::multi_reference(impl core::convert::Into<alloc::string::String>, u32) -> Self
 pub fn magic_fields::Rules::reference(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn magic_fields::Rules::text(u32) -> Self
 impl core::clone::Clone for magic_fields::Rules
@@ -236,6 +248,7 @@ pub magic_fields::Value::Decimal(rust_decimal::decimal::Decimal)
 pub magic_fields::Value::Email(alloc::string::String)
 pub magic_fields::Value::Integer(i64)
 pub magic_fields::Value::MultiChoice(alloc::vec::Vec<uuid::Uuid>)
+pub magic_fields::Value::MultiReference(alloc::vec::Vec<magic_fields::Reference>)
 pub magic_fields::Value::Phone(alloc::string::String)
 pub magic_fields::Value::Reference(magic_fields::Reference)
 pub magic_fields::Value::Text(alloc::string::String)
@@ -460,6 +473,7 @@ pub const magic_fields::MAX_INTEGER: i64
 pub const magic_fields::MAX_KIND: usize
 pub const magic_fields::MAX_PATTERN: usize
 pub const magic_fields::MAX_PHONE: usize
+pub const magic_fields::MAX_REFERENCES: usize
 pub const magic_fields::MAX_TEXT: usize
 pub const magic_fields::MIN_DATE: time::date::Date
 pub const magic_fields::MIN_DATETIME: time::offset_date_time::OffsetDateTime

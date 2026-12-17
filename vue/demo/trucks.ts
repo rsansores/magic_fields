@@ -43,6 +43,7 @@ export const definitions: Field[] = [
     max: 2,
   },
   { id: id(11), key: 'driver', type: 'reference', kind: 'user' },
+  { id: id(12), key: 'crew', type: 'multi_reference', kind: 'user', max: 2 },
 ]
 
 /** The labels of the fields, kept by the application. */
@@ -58,6 +59,7 @@ export const names: Record<string, string> = {
   size: 'Size',
   routes: 'Routes',
   driver: 'Driver',
+  crew: 'Crew',
 }
 
 const optionNames: Record<string, string> = {
@@ -95,6 +97,10 @@ export const trucks: { id: string; name: string; values: Record<string, FieldVal
       [v('size')]: { type: 'choice', value: TANKER },
       [v('routes')]: { type: 'multi_choice', value: [CITY, HIGHWAY] },
       [v('driver')]: { type: 'reference', value: { kind: 'user', id: users[0]!.id } },
+      [v('crew')]: {
+        type: 'multi_reference',
+        value: users.map((u) => ({ kind: 'user', id: u.id })),
+      },
     },
   },
   {

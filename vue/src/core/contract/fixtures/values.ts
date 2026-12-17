@@ -51,5 +51,18 @@ export default [
       "kind": "user",
       "id": "0193a4b2-7c00-7000-8000-000000000001"
     }
+  },
+  {
+    "type": "multi_reference",
+    "value": [
+      {
+        "kind": "file",
+        "id": "0193a4b2-7c00-7000-8000-000000000001"
+      },
+      {
+        "kind": "file",
+        "id": "0193a4b2-7c00-7000-8000-000000000002"
+      }
+    ]
   }
 ] satisfies Array<FieldValue>

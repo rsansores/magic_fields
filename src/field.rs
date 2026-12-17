@@ -9,8 +9,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::value::{
-    FieldType, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER, MAX_PHONE, MAX_TEXT,
-    MIN_DATE, MIN_DATETIME,
+    FieldType, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER, MAX_PHONE,
+    MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
 };
 use crate::{Refused, Rule, Value};
 
@@ -226,17 +226,12 @@ impl Field {
                 offered(options, *id, held, |held| held == &Value::Choice(*id))
             }
             (Rules::MultiChoice { options, min, max }, Value::MultiChoice(ids)) => {
-                if ids.is_empty() {
-                    return Err(Rule::Empty);
-                }
-                let count = ids.len() as u32;
-                let most = max.unwrap_or(MAX_CHOICES as u32).min(MAX_CHOICES as u32);
-                if count > most {
-                    return Err(Rule::TooManyChoices { max: most });
-                }
-                if let Some(min) = min.filter(|min| count < *min) {
-                    return Err(Rule::TooFewChoices { min });
-                }
+                count_of(
+                    ids.len(),
+                    (*min, *max, MAX_CHOICES),
+                    |min| Rule::TooFewChoices { min },
+                    |max| Rule::TooManyChoices { max },
+                )?;
                 for (i, id) in ids.iter().enumerate() {
                     if ids[..i].contains(id) {
                         return Err(Rule::RepeatedChoice { id: *id });
@@ -250,14 +245,21 @@ impl Field {
                 }
                 Ok(())
             }
-            (Rules::Reference { kind }, Value::Reference(reference)) => {
-                if reference.kind() == kind {
-                    Ok(())
-                } else {
-                    Err(Rule::ReferenceKind {
-                        expected: kind.clone(),
-                    })
+            (Rules::Reference { kind }, Value::Reference(reference)) => of_kind(kind, reference),
+            (Rules::MultiReference { kind, min, max }, Value::MultiReference(references)) => {
+                count_of(
+                    references.len(),
+                    (*min, *max, MAX_REFERENCES),
+                    |min| Rule::TooFewReferences { min },
+                    |max| Rule::TooManyReferences { max },
+                )?;
+                for (i, reference) in references.iter().enumerate() {
+                    if references[..i].iter().any(|r| r.id() == reference.id()) {
+                        return Err(Rule::RepeatedReference { id: reference.id() });
+                    }
+                    of_kind(kind, reference)?;
                 }
+                Ok(())
             }
             _ => Err(wrong()),
         }
@@ -419,6 +421,21 @@ pub enum Rules {
         /// ([`Values::reference`](crate::Values::reference)).
         kind: String,
     },
+    /// Rows of the kind of reference `kind`, each once.
+    MultiReference {
+        /// The kind, as the application declared it
+        /// ([`Values::reference`](crate::Values::reference)).
+        kind: String,
+        /// The fewest it may hold.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        min: Option<u32>,
+        /// The most it may hold, never more than
+        /// [`MAX_REFERENCES`](crate::MAX_REFERENCES).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        max: Option<u32>,
+    },
 }
 
 impl Rules {
@@ -469,6 +486,27 @@ impl Rules {
         Self::Reference { kind: kind.into() }
     }
 
+    /// Rows of the kind `kind`, from one up to `max`.
+    ///
+    /// ```
+    /// use magic_fields::{Field, Reference, Rule, Rules, Value};
+    /// use uuid::Uuid;
+    ///
+    /// let photos = Field::new(Uuid::nil(), "photos", Rules::multi_reference("file", 2));
+    /// let three = Value::MultiReference(
+    ///     (1..=3).map(|n| Reference::new("file", Uuid::from_u128(n))).collect(),
+    /// );
+    /// let refused = photos.validate(Some(&three), None).unwrap_err();
+    /// assert_eq!(refused.rule(), &Rule::TooManyReferences { max: 2 });
+    /// ```
+    pub fn multi_reference(kind: impl Into<String>, max: u32) -> Self {
+        Self::MultiReference {
+            kind: kind.into(),
+            min: None,
+            max: Some(max),
+        }
+    }
+
     /// The type these are the rules of.
     pub fn field_type(&self) -> FieldType {
         match self {
@@ -483,6 +521,7 @@ impl Rules {
             Self::Choice { .. } => FieldType::Choice,
             Self::MultiChoice { .. } => FieldType::MultiChoice,
             Self::Reference { .. } => FieldType::Reference,
+            Self::MultiReference { .. } => FieldType::MultiReference,
         }
     }
 }
@@ -680,6 +719,26 @@ fn range<T: PartialOrd>(v: T, min: Option<T>, max: Option<T>) -> Result<(), Boun
     }
 }
 
+/// Checks how many values a list holds against the field's `(min, max)`,
+/// its most never more than `limit`: an empty list is no value, a count
+/// out of bounds is refused with the type's own rule.
+fn count_of(
+    len: usize,
+    (min, max, limit): (Option<u32>, Option<u32>, usize),
+    too_few: impl FnOnce(u32) -> Rule,
+    too_many: impl FnOnce(u32) -> Rule,
+) -> Result<(), Rule> {
+    let limit = u32::try_from(limit).unwrap_or(u32::MAX);
+    let count = u32::try_from(len).unwrap_or(u32::MAX);
+    let most = max.map_or(limit, |max| max.min(limit));
+    match min {
+        _ if count == 0 => Err(Rule::Empty),
+        _ if count > most => Err(too_many(most)),
+        Some(min) if count < min => Err(too_few(min)),
+        _ => Ok(()),
+    }
+}
+
 fn offered(
     options: &[Choice],
     id: Uuid,
@@ -690,6 +749,16 @@ fn offered(
         None => Err(Rule::UnknownChoice { id }),
         Some(o) if o.archived && !held.is_some_and(was_held) => Err(Rule::ArchivedChoice { id }),
         Some(_) => Ok(()),
+    }
+}
+
+fn of_kind(kind: &str, reference: &crate::Reference) -> Result<(), Rule> {
+    if reference.kind() == kind {
+        Ok(())
+    } else {
+        Err(Rule::ReferenceKind {
+            expected: kind.to_owned(),
+        })
     }
 }
 

@@ -54,6 +54,7 @@ describe('a definition edited', () => {
       choice: ['no_options'],
       multi_choice: ['no_options'],
       reference: ['no_kind'],
+      multi_reference: ['no_kind'],
     })
   })
 
@@ -100,6 +101,8 @@ describe('a definition edited', () => {
       { id: 'f', key: 'k', type: 'choice', options: [{ id: 'a' }, { id: 'a' }] },
       { id: 'f', key: 'k', type: 'reference', kind: 'Users' },
       { id: 'f', key: 'k', type: 'multi_choice', options: [{ id: 'a' }], min: 65 },
+      { id: 'f', key: 'k', type: 'multi_reference', kind: 'file', min: 3, max: 2 },
+      { id: 'f', key: 'k', type: 'multi_reference', kind: 'file', max: 65 },
     ]
     expect(bad.map((f) => definitionProblems(f).map((p) => `${p.setting}:${p.problem}`))).toEqual([
       ['key:no_key', 'min_length:min_above_max', 'pattern:bad_pattern'],
@@ -108,6 +111,8 @@ describe('a definition edited', () => {
       ['options:repeated_option'],
       ['kind:bad_kind'],
       ['min:too_long'],
+      ['min:min_above_max'],
+      ['max:too_long'],
     ])
     expect(problemText({ setting: 'min', problem: 'too_long', max: 64 })).toBe('At most 64.')
   })

@@ -110,5 +110,14 @@ export default [
     "required": false,
     "type": "reference",
     "kind": "user"
+  },
+  {
+    "id": "00000000-0000-0000-0000-70686f746f73",
+    "key": "photos",
+    "required": false,
+    "type": "multi_reference",
+    "kind": "file",
+    "min": 2,
+    "max": 3
   }
 ] satisfies Array<Field>

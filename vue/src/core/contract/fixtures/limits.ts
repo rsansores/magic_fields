@@ -17,6 +17,7 @@ export default {
   "MAX_KIND": 40,
   "MAX_PATTERN": 1000,
   "MAX_PHONE": 32,
+  "MAX_REFERENCES": 64,
   "MAX_TEXT": 512,
   "MIN_DATE": {
     "type": "date",

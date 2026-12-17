@@ -110,7 +110,8 @@ BEGIN
 
     EXECUTE format('COMMENT ON TABLE %s IS %L', v_table, format(
         'The values of the custom fields of the rows of %s (magic_fields): a row per value, '
-        'in the column its type keeps; a multiple choice a row per option.', p_owner));
+        'in the column its type keeps; a multiple choice a row per option, several references '
+        'a row per row referenced.', p_owner));
 END;
 $fn$;
 

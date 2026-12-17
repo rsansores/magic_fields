@@ -6,8 +6,8 @@
 //!
 //! - A [`Value`] is one type for the row it is read from, the JSON an API
 //!   carries and the check against its field: text, integer, decimal, yes or
-//!   no, date, moment, email, phone, choice, multiple choice and reference
-//!   ([`FieldType`]).
+//!   no, date, moment, email, phone, choice, multiple choice, reference and
+//!   several references ([`FieldType`]).
 //! - A [`Field`] is what the crate needs of the application's definition —
 //!   its id, key, whether it is required, and the [`Rules`] of its type —
 //!   and checks a value ([`Field::validate`]), refusing it by the rule it
@@ -91,7 +91,7 @@ pub use query::{Comparison, Unsupported};
 pub use sql::{install, SQL};
 pub use value::{
     FieldType, Reference, Value, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER,
-    MAX_KIND, MAX_PHONE, MAX_TEXT, MIN_DATE, MIN_DATETIME,
+    MAX_KIND, MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
 };
 pub use values::{Definitions, Record, Values};
 
