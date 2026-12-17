@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.2 — unreleased
+## 0.1.2 — 2026-12-17
 
 A field that holds several rows of one kind — the photos of an inspection, the files of a contract. It only adds: no JSON a value, a definition or a refusal of 0.1.1 reads or writes changes, nor what `magic_fields_create_values` creates, and a table of values created by 0.1.0 or 0.1.1 holds the new type as it is (a row per reference, by `ordinal`).
 
