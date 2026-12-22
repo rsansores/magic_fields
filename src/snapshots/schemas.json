@@ -55,8 +55,9 @@
       "description": "What a custom field's definition lacks or contradicts: the setting it is about, what is wrong with it, and for a setting that is too much, the most it may be.",
       "properties": {
         "max": {
-          "description": "The most the setting may be, for a setting that is too much (`too_long`).",
+          "description": "The most the setting may be, for a setting that is too much\n(`too_long`): one of the crate's limits.",
           "format": "int32",
+          "maximum": 512,
           "minimum": 0,
           "type": "integer"
         },

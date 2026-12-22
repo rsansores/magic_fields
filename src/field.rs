@@ -798,9 +798,11 @@ pub struct DefinitionProblem {
     setting: SettingName,
     /// What is wrong with it.
     problem: ProblemName,
-    /// The most the setting may be, for a setting that is too much (`too_long`).
+    /// The most the setting may be, for a setting that is too much
+    /// (`too_long`): one of the crate's limits.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "utoipa", schema(nullable = false))]
+    #[cfg_attr(feature = "utoipa", schema(nullable = false, maximum = 512))]
+    // the largest limit: a test holds it
     max: Option<u32>,
 }
 
