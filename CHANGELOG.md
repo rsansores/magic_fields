@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.3 — unreleased
+## 0.1.3 — 2026-12-22
 
 What an application wiring the crate and the package would otherwise write itself: a field published in its OpenAPI document, a text read and a definition judged on the server as the browser does, a form that keeps an edit through a refetch, a cell in the host's own formats. It only adds: no JSON a value, a definition or a refusal of 0.1.2 reads or writes changes, nor what `magic_fields_create_values` creates; a caller of 0.1.2 compiles and behaves as before, but for one thing: the package's `definitionProblems` now reports a key longer than `MAX_KEY` (255) as `too_long`.
 
