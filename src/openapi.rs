@@ -6,7 +6,7 @@ use utoipa::openapi::schema::{
 use utoipa::openapi::{KnownFormat, Ref, RefOr};
 use utoipa::{PartialSchema, ToSchema};
 
-use crate::field::MAX_PATTERN;
+use crate::field::{MAX_KEY, MAX_PATTERN};
 use crate::value::{
     MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_KIND, MAX_PHONE, MAX_REFERENCES, MAX_TEXT,
 };
@@ -79,22 +79,6 @@ fn described(value: ObjectBuilder, description: &str) -> RefOr<Schema> {
 
 /// Every alternative of [`Value`], in the order of [`crate::FieldType`].
 fn alternatives() -> [Alternative; 12] {
-    let integer = ObjectBuilder::new()
-        .schema_type(Type::Integer)
-        .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
-        .minimum(Some(-MAX_INTEGER as f64))
-        .maximum(Some(MAX_INTEGER as f64));
-    let decimal = ObjectBuilder::new()
-        .schema_type(Type::String)
-        .max_length(Some(30))
-        .pattern(Some(DECIMAL_PATTERN));
-    let date = ObjectBuilder::new()
-        .schema_type(Type::String)
-        .max_length(Some("-YYYY-MM-DD".len()))
-        .pattern(Some(DATE_PATTERN));
-    let moment = ObjectBuilder::new()
-        .schema_type(Type::String)
-        .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)));
     let choices = ArrayBuilder::new()
         .items(uuid())
         .min_items(Some(1))
@@ -122,14 +106,14 @@ fn alternatives() -> [Alternative; 12] {
             "FieldValueInteger",
             "integer",
             "The value of a whole-number field.",
-            described(integer, "The whole number."),
+            described(integer(), "The whole number."),
         ),
         Alternative::new(
             "FieldValueDecimal",
             "decimal",
             "The value of a decimal field.",
             described(
-                decimal,
+                decimal(),
                 "The decimal number, written as a string so that no digit is lost: \
                  digits, optionally a point and more digits, a leading minus when negative.",
             ),
@@ -148,7 +132,7 @@ fn alternatives() -> [Alternative; 12] {
             "date",
             "The value of a date field.",
             described(
-                date,
+                date(),
                 "The calendar date, as `YYYY-MM-DD`; a negative year carries a leading minus.",
             ),
         ),
@@ -157,7 +141,7 @@ fn alternatives() -> [Alternative; 12] {
             "datetime",
             "The value of a date-and-time field.",
             described(
-                moment,
+                moment(),
                 "The moment, as RFC 3339 with its offset, to the microsecond.",
             ),
         ),
@@ -244,40 +228,36 @@ fn count(description: &str) -> RefOr<Schema> {
     described(count, description)
 }
 
-/// A bound of a whole-number field.
-fn integer_bound(description: &str) -> RefOr<Schema> {
-    let bound = ObjectBuilder::new()
+/// A whole number, as a value or a bound holds it.
+fn integer() -> ObjectBuilder {
+    ObjectBuilder::new()
         .schema_type(Type::Integer)
         .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
         .minimum(Some(-MAX_INTEGER as f64))
-        .maximum(Some(MAX_INTEGER as f64));
-    described(bound, description)
+        .maximum(Some(MAX_INTEGER as f64))
 }
 
-/// A bound of a decimal field, written as its value is.
-fn decimal_bound(description: &str) -> RefOr<Schema> {
-    let bound = ObjectBuilder::new()
+/// A decimal number, as a value or a bound writes it.
+fn decimal() -> ObjectBuilder {
+    ObjectBuilder::new()
         .schema_type(Type::String)
         .max_length(Some(30))
-        .pattern(Some(DECIMAL_PATTERN));
-    described(bound, description)
+        .pattern(Some(DECIMAL_PATTERN))
 }
 
-/// A bound of a date field, written as its value is.
-fn date_bound(description: &str) -> RefOr<Schema> {
-    let bound = ObjectBuilder::new()
+/// A date, as a value or a bound writes it.
+fn date() -> ObjectBuilder {
+    ObjectBuilder::new()
         .schema_type(Type::String)
         .max_length(Some("-YYYY-MM-DD".len()))
-        .pattern(Some(DATE_PATTERN));
-    described(bound, description)
+        .pattern(Some(DATE_PATTERN))
 }
 
-/// A bound of a date-and-time field, written as its value is.
-fn moment_bound(description: &str) -> RefOr<Schema> {
-    let bound = ObjectBuilder::new()
+/// A date and time, as a value or a bound writes it.
+fn moment() -> ObjectBuilder {
+    ObjectBuilder::new()
         .schema_type(Type::String)
-        .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)));
-    described(bound, description)
+        .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)))
 }
 
 /// The kind of a reference field.
@@ -349,16 +329,22 @@ fn rules_alternatives() -> [RulesAlternative; 12] {
         description,
         settings,
     };
-    let least_most = |least: fn(&str) -> RefOr<Schema>, what: &str| {
+    let least_most = |bound: fn() -> ObjectBuilder, what: &str| {
         vec![
             Setting(
                 "min",
-                least(&format!("The least {what} may be; none when left out.")),
+                described(
+                    bound(),
+                    &format!("The least {what} may be; none when left out."),
+                ),
                 false,
             ),
             Setting(
                 "max",
-                least(&format!("The most {what} may be; none when left out.")),
+                described(
+                    bound(),
+                    &format!("The most {what} may be; none when left out."),
+                ),
                 false,
             ),
         ]
@@ -382,7 +368,7 @@ fn rules_alternatives() -> [RulesAlternative; 12] {
     let pattern = ObjectBuilder::new()
         .schema_type(Type::String)
         .max_length(Some(MAX_PATTERN));
-    let mut decimal = least_most(decimal_bound, "the number");
+    let mut decimal = least_most(decimal, "the number");
     decimal.push(Setting(
         "scale",
         count("The most digits it may have after the point, trailing zeros not counted; any when left out."),
@@ -425,7 +411,7 @@ fn rules_alternatives() -> [RulesAlternative; 12] {
             "FieldRulesInteger",
             "integer",
             "The rules of a whole-number field.",
-            least_most(integer_bound, "the number"),
+            least_most(integer, "the number"),
         ),
         alternative(
             "FieldRulesDecimal",
@@ -443,13 +429,13 @@ fn rules_alternatives() -> [RulesAlternative; 12] {
             "FieldRulesDate",
             "date",
             "The rules of a date field.",
-            least_most(date_bound, "the date"),
+            least_most(date, "the date"),
         ),
         alternative(
             "FieldRulesDatetime",
             "datetime",
             "The rules of a date-and-time field.",
-            least_most(moment_bound, "the moment"),
+            least_most(moment, "the moment"),
         ),
         alternative(
             "FieldRulesEmail",
@@ -532,7 +518,7 @@ impl PartialSchema for Field {
         ));
         let key = ObjectBuilder::new()
             .schema_type(Type::String)
-            .max_length(Some(255))
+            .max_length(Some(MAX_KEY))
             .description(Some("The name a refusal and an integration know it by."));
         let required = ObjectBuilder::new()
             .schema_type(Type::Boolean)

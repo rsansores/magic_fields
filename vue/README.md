@@ -68,10 +68,12 @@ record.reseed() // someone saved first: show what won
 ```
 
 `stored` is what the values are measured against — the record as last read,
-or as last saved — and what each field's `held` is.
+or as last saved — and what each field's `held` is. Each field's
+`refusal` is the record's verdict on it, so an input never shows a refusal
+the record would not make.
 
 `useField` is one field's state: its value, whether it is empty, why the
-crate would refuse it, whether it changed, the options a person may choose
+crate would refuse it (or, given `refusal`, why its record does), whether it changed, the options a person may choose
 (an archived one only to the record that holds it) and what a cell says.
 
 ## Your components, by type

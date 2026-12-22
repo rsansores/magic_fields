@@ -138,6 +138,11 @@ impl core::marker::Copy for magic_fields::ProblemName
 impl core::marker::StructuralPartialEq for magic_fields::ProblemName
 impl serde_core::ser::Serialize for magic_fields::ProblemName
 pub fn magic_fields::ProblemName::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::ProblemName::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
 impl core::marker::Freeze for magic_fields::ProblemName
 impl core::marker::Send for magic_fields::ProblemName
 impl core::marker::Sync for magic_fields::ProblemName
@@ -295,6 +300,11 @@ impl core::marker::Copy for magic_fields::SettingName
 impl core::marker::StructuralPartialEq for magic_fields::SettingName
 impl serde_core::ser::Serialize for magic_fields::SettingName
 pub fn magic_fields::SettingName::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::SettingName
+pub fn magic_fields::SettingName::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::SettingName::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::SettingName
+pub fn magic_fields::SettingName::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
 impl core::marker::Freeze for magic_fields::SettingName
 impl core::marker::Send for magic_fields::SettingName
 impl core::marker::Sync for magic_fields::SettingName
@@ -393,6 +403,11 @@ impl core::marker::Copy for magic_fields::DefinitionProblem
 impl core::marker::StructuralPartialEq for magic_fields::DefinitionProblem
 impl serde_core::ser::Serialize for magic_fields::DefinitionProblem
 pub fn magic_fields::DefinitionProblem::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::DefinitionProblem::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
 impl core::marker::Freeze for magic_fields::DefinitionProblem
 impl core::marker::Send for magic_fields::DefinitionProblem
 impl core::marker::Sync for magic_fields::DefinitionProblem
@@ -596,6 +611,7 @@ pub const magic_fields::MAX_DATE: time::date::Date
 pub const magic_fields::MAX_DATETIME: time::offset_date_time::OffsetDateTime
 pub const magic_fields::MAX_EMAIL: usize
 pub const magic_fields::MAX_INTEGER: i64
+pub const magic_fields::MAX_KEY: usize
 pub const magic_fields::MAX_KIND: usize
 pub const magic_fields::MAX_PATTERN: usize
 pub const magic_fields::MAX_PHONE: usize

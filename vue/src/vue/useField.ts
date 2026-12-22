@@ -9,6 +9,11 @@ export interface FieldOptions extends SayOptions {
   held?: MaybeRefOrGetter<FieldValue | null | undefined>
   /** The value a person starts from when there is none: the definition's default, the host's. */
   default?: MaybeRefOrGetter<FieldValue | null | undefined>
+  /**
+   * Why the value is refused, when something else judges it — the record
+   * the field belongs to. Left out, the field judges its value itself.
+   */
+  refusal?: MaybeRefOrGetter<FieldRefusal | null>
 }
 
 /** A field's state, as its input reads and writes it. */
@@ -63,7 +68,10 @@ export function useField(
   const f = computed(() => toValue(field))
   const held = computed(() => toValue(options.held) ?? null)
   const fallback = computed(() => toValue(options.default) ?? null)
-  const refusal = computed(() => validate(f.value, value.value, held.value))
+  const judged = options.refusal
+  const refusal = computed(() =>
+    judged === undefined ? validate(f.value, value.value, held.value) : (toValue(judged) ?? null),
+  )
   const chosen = computed((): string[] => {
     const v = value.value
     switch (v?.type) {

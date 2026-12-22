@@ -15,6 +15,8 @@ export const MAX_CHOICES = 64
 export const MAX_REFERENCES = 64
 /** The most characters a reference kind's name may have. */
 export const MAX_KIND = 40
+/** The most characters a field's key may have. */
+export const MAX_KEY = 255
 /** The most characters a pattern's source may have. */
 export const MAX_PATTERN = 1000
 /** The earliest date a field holds: 24 November 4714 BC. */

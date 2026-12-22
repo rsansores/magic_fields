@@ -280,6 +280,7 @@ impl Values {
     /// shows beside it. An option no record holds is not in the map; a field
     /// of another type holds none.
     ///
+    /// Each record counts once, however many rows of the option it holds.
     /// It counts the records the connection reads: the application's row
     /// security applies, as it does to [`read`](Self::read).
     ///
@@ -297,7 +298,7 @@ impl Values {
         field: Uuid,
     ) -> Result<HashMap<Uuid, u64>, Error> {
         let rows: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
-            "SELECT value_option_id, count(*) FROM {} \
+            "SELECT value_option_id, count(DISTINCT owner_id) FROM {} \
              WHERE field_id = $1 AND value_option_id IS NOT NULL \
              GROUP BY value_option_id",
             self.quoted
@@ -307,7 +308,7 @@ impl Values {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(option, count)| (option, u64::try_from(count).unwrap_or(0)))
+            .map(|(option, count)| (option, count.unsigned_abs()))
             .collect())
     }
 

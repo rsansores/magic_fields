@@ -66,6 +66,15 @@ describe('a form kept through a refetch', () => {
     expect([form.refusals.value, form.valid.value]).toEqual([[], true])
   })
 
+  it('tells each field’s input what the record refuses, and nothing more', () => {
+    const { form } = formOf([count, notes], { notes: { type: 'text', value: 'longer than five' } })
+    expect([form.state('count').refusal.value, form.state('count').refusalText.value]).toEqual([null, null])
+    expect(form.state('notes').refusal.value).toBeNull()
+    form.values.count = { type: 'decimal', value: '1.5' }
+    expect(form.state('count').refusal.value).toEqual(form.refused.value.count)
+    expect(form.state('count').refusalText.value).not.toBeNull()
+  })
+
   it('starts a new record on its defaults, once', async () => {
     const { form, stored } = formOf([zone, price, notes], undefined, true)
     expect(form.values).toEqual({

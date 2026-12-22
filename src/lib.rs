@@ -88,7 +88,7 @@ mod values;
 pub use error::{Error, Refused, Rule};
 pub use field::{
     Choice, DefinitionProblem, Field, Pattern, PatternError, ProblemName, Rules, SettingName,
-    MAX_PATTERN, PATTERN_SIZE_LIMIT,
+    MAX_KEY, MAX_PATTERN, PATTERN_SIZE_LIMIT,
 };
 pub use query::{Comparison, Unsupported};
 pub use sql::{install, SQL};

@@ -61,6 +61,32 @@ export default [
     ]
   },
   {
+    "case": "a key past the most",
+    "field": {
+      "id": "0193a4b2-7c00-7000-8000-000000000009",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "required": false,
+      "type": "boolean"
+    },
+    "problems": [
+      {
+        "max": 255,
+        "problem": "too_long",
+        "setting": "key"
+      }
+    ]
+  },
+  {
+    "case": "a key at the most",
+    "field": {
+      "id": "0193a4b2-7c00-7000-8000-000000000009",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "required": false,
+      "type": "boolean"
+    },
+    "problems": []
+  },
+  {
     "case": "a text past the most",
     "field": {
       "id": "00000000-0000-0000-0000-006e6f746573",

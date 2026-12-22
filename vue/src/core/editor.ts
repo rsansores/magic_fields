@@ -5,7 +5,7 @@
 
 import type { Field, FieldChoice, FieldType, FieldValue } from './contract/types.js'
 import { compareDecimal, isDecimal } from './decimal.js'
-import { MAX_CHOICES, MAX_KIND, MAX_PATTERN, MAX_REFERENCES, MAX_TEXT } from './limits.js'
+import { MAX_CHOICES, MAX_KEY, MAX_KIND, MAX_PATTERN, MAX_REFERENCES, MAX_TEXT } from './limits.js'
 import { dateKey, readMoment } from './moments.js'
 import { compilePattern } from './pattern.js'
 import { validate } from './validate.js'
@@ -186,6 +186,7 @@ export function definitionProblems(field: Field): DefinitionProblem[] {
     found.push(max == null ? { setting, problem } : { setting, problem, max })
   if (field.key === '') add('key', 'no_key')
   else if (!NAME.test(field.key)) add('key', 'bad_key')
+  else if (field.key.length > MAX_KEY) add('key', 'too_long', MAX_KEY)
   switch (field.type) {
     case 'text':
       for (const name of ['min_length', 'max_length'] as const)

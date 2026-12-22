@@ -30,6 +30,7 @@ use crate::{FieldType, Value};
 pub struct Refused {
     /// The key of the field.
     #[cfg_attr(feature = "utoipa", schema(max_length = 255))]
+    // `MAX_KEY`: a test holds them equal
     field: String,
     /// The rule broken.
     #[serde(flatten)]

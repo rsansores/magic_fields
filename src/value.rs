@@ -385,7 +385,8 @@ impl Value {
             FieldType::Integer => integer_of(trimmed).map(Self::Integer),
             FieldType::Decimal => decimal::parse(trimmed).map(Self::Decimal),
             FieldType::Date => date_of(trimmed).map(Self::Date),
-            _ => moment_of(trimmed).map(Self::DateTime),
+            FieldType::DateTime => moment_of(trimmed).map(Self::DateTime),
+            _ => None,
         };
         value.map(Some).ok_or(unreadable)
     }

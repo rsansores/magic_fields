@@ -10,7 +10,7 @@ use time::macros::{date, datetime};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::field::{MAX_PATTERN, PATTERN_SIZE_LIMIT};
+use crate::field::{MAX_KEY, MAX_PATTERN, PATTERN_SIZE_LIMIT};
 use crate::value::{
     MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_DECIMAL_TEXT, MAX_EMAIL, MAX_INTEGER, MAX_KIND,
     MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
@@ -912,6 +912,7 @@ fn the_json_the_package_reads_is_the_contract() {
             "MAX_CHOICES": MAX_CHOICES,
             "MAX_REFERENCES": MAX_REFERENCES,
             "MAX_KIND": MAX_KIND,
+            "MAX_KEY": MAX_KEY,
             "MAX_PATTERN": MAX_PATTERN,
             "PATTERN_SIZE_LIMIT": PATTERN_SIZE_LIMIT,
             "MIN_DATE": Value::Date(MIN_DATE),
@@ -1140,6 +1141,14 @@ fn the_package_finds_the_problems_the_crate_finds() {
         ("no key", field("", Rules::Boolean)),
         ("a key with a capital", field("Plate", Rules::Email)),
         ("a key led by a digit", field("2plate", Rules::Phone)),
+        (
+            "a key past the most",
+            Field::new(NONE, "k".repeat(MAX_KEY + 1), Rules::Boolean),
+        ),
+        (
+            "a key at the most",
+            Field::new(NONE, "k".repeat(MAX_KEY), Rules::Boolean),
+        ),
         (
             "a text past the most",
             field("notes", text(Some(600), Some(513))),

@@ -14,6 +14,17 @@ use crate::value::{
 };
 use crate::{Refused, Rule, Value};
 
+/// The most characters a field's key may have: a longer one is a
+/// definition's problem ([`Field::problems`]).
+///
+/// ```
+/// use magic_fields::{Field, ProblemName, Rules, MAX_KEY};
+/// use uuid::Uuid;
+///
+/// let long = Field::new(Uuid::nil(), "a".repeat(MAX_KEY + 1), Rules::Boolean);
+/// assert_eq!(long.problems()[0].problem(), ProblemName::TooLong);
+/// ```
+pub const MAX_KEY: usize = 255;
 /// The most characters a pattern's source may have.
 ///
 /// ```
@@ -165,6 +176,8 @@ impl Field {
             found.add(SettingName::Key, ProblemName::NoKey);
         } else if !is_name(&self.key) {
             found.add(SettingName::Key, ProblemName::BadKey);
+        } else if self.key.len() > MAX_KEY {
+            found.too_long(SettingName::Key, MAX_KEY);
         }
         match &self.rules {
             Rules::Text {
@@ -779,10 +792,15 @@ pub enum PatternError {
 /// );
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldDefinitionProblem, description = "What a custom field's definition lacks or contradicts: the setting it is about, what is wrong with it, and for a setting that is too much, the most it may be."))]
 pub struct DefinitionProblem {
+    /// The setting it is about.
     setting: SettingName,
+    /// What is wrong with it.
     problem: ProblemName,
+    /// The most the setting may be, for a setting that is too much (`too_long`).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "utoipa", schema(nullable = false))]
     max: Option<u32>,
 }
 
@@ -808,6 +826,7 @@ impl DefinitionProblem {
 /// or one of its rules, named as JSON names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldSettingName, description = "The setting of a custom field's definition a problem is about, as the definition's JSON names it: `key`; a text's `min_length` or `max_length`; `min` or `max`, of a value or of how many options or rows it holds; a choice's `options`; a reference's `kind`."))]
 #[non_exhaustive]
 pub enum SettingName {
     /// The field's key.
@@ -829,6 +848,7 @@ pub enum SettingName {
 /// What is wrong with a setting of a definition ([`DefinitionProblem`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldProblemName, description = "What is wrong with a setting of a custom field's definition: `no_key`, the key is empty; `bad_key`, it is not lowercase letters, digits and `_` led by a letter; `min_above_max`, the least is more than the most; `too_long`, the setting is more than is held at all (its `max`); `no_options`, a choice offers none, or only archived ones; `repeated_option`, an option is there twice; `no_kind`, a reference has no kind; `bad_kind`, the kind is not a name of at most 40 characters."))]
 #[non_exhaustive]
 pub enum ProblemName {
     /// The key is empty.

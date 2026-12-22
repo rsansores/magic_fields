@@ -153,6 +153,7 @@ export function useRecordFields(
     })
   })
   const refusals = computed(() => refusing.value.map(([, refusal]) => refusal))
+  const refused = computed((): Record<string, FieldRefusal> => Object.fromEntries(refusing.value))
 
   return {
     values,
@@ -175,13 +176,14 @@ export function useRecordFields(
           ...options,
           held: () => stored.value[id],
           default: () => toValue(options.defaults)?.[id],
+          refusal: () => refused.value[id] ?? null,
         })
         states.set(id, state)
       }
       return state
     },
     refusals,
-    refused: computed(() => Object.fromEntries(refusing.value)),
+    refused,
     valid: computed(() => refusals.value.length === 0),
     changes: moved,
     revealed,

@@ -51,6 +51,44 @@
       ],
       "type": "object"
     },
+    "FieldDefinitionProblem": {
+      "description": "What a custom field's definition lacks or contradicts: the setting it is about, what is wrong with it, and for a setting that is too much, the most it may be.",
+      "properties": {
+        "max": {
+          "description": "The most the setting may be, for a setting that is too much (`too_long`).",
+          "format": "int32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "problem": {
+          "$ref": "#/components/schemas/FieldProblemName",
+          "description": "What is wrong with it."
+        },
+        "setting": {
+          "$ref": "#/components/schemas/FieldSettingName",
+          "description": "The setting it is about."
+        }
+      },
+      "required": [
+        "setting",
+        "problem"
+      ],
+      "type": "object"
+    },
+    "FieldProblemName": {
+      "description": "What is wrong with a setting of a custom field's definition: `no_key`, the key is empty; `bad_key`, it is not lowercase letters, digits and `_` led by a letter; `min_above_max`, the least is more than the most; `too_long`, the setting is more than is held at all (its `max`); `no_options`, a choice offers none, or only archived ones; `repeated_option`, an option is there twice; `no_kind`, a reference has no kind; `bad_kind`, the kind is not a name of at most 40 characters.",
+      "enum": [
+        "no_key",
+        "bad_key",
+        "min_above_max",
+        "too_long",
+        "no_options",
+        "repeated_option",
+        "no_kind",
+        "bad_kind"
+      ],
+      "type": "string"
+    },
     "FieldReference": {
       "description": "A row of a kind the application declares: a file, a person, a record of its own.",
       "properties": {
@@ -917,6 +955,19 @@
         "type"
       ],
       "type": "object"
+    },
+    "FieldSettingName": {
+      "description": "The setting of a custom field's definition a problem is about, as the definition's JSON names it: `key`; a text's `min_length` or `max_length`; `min` or `max`, of a value or of how many options or rows it holds; a choice's `options`; a reference's `kind`.",
+      "enum": [
+        "key",
+        "min_length",
+        "max_length",
+        "min",
+        "max",
+        "options",
+        "kind"
+      ],
+      "type": "string"
     },
     "FieldType": {
       "description": "The type of a custom field: what its values are.",

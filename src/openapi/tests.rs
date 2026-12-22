@@ -4,7 +4,10 @@ use utoipa::openapi::{ComponentsBuilder, RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
 
 use super::{DATE_PATTERN, DECIMAL_PATTERN};
-use crate::{Choice, Field, FieldType, Reference, Refused, Rule, Rules, Value};
+use crate::{
+    Choice, DefinitionProblem, Field, FieldType, ProblemName, Reference, Refused, Rule, Rules,
+    SettingName, Value,
+};
 
 fn schemas() -> serde_json::Value {
     let mut all: Vec<(String, RefOr<Schema>)> = Vec::new();
@@ -21,6 +24,21 @@ fn schemas() -> serde_json::Value {
         (Field::name(), Field::schema(), Field::schemas),
         (Rules::name(), Rules::schema(), Rules::schemas),
         (Choice::name(), Choice::schema(), Choice::schemas),
+        (
+            DefinitionProblem::name(),
+            DefinitionProblem::schema(),
+            DefinitionProblem::schemas,
+        ),
+        (
+            SettingName::name(),
+            SettingName::schema(),
+            SettingName::schemas,
+        ),
+        (
+            ProblemName::name(),
+            ProblemName::schema(),
+            ProblemName::schemas,
+        ),
     ] {
         all.push((name.into_owned(), schema));
         more(&mut all);
@@ -388,5 +406,17 @@ fn every_bound_of_the_rules_is_bounded() {
                 _ => {}
             }
         }
+    }
+}
+
+/// A key is bounded by `MAX_KEY` wherever it is published: in a field and
+/// in a refusal.
+#[test]
+fn a_key_is_bounded_by_max_key_everywhere() {
+    let schemas = schemas();
+    let own = &schemas["schemas"]["Field"]["allOf"][1]["properties"]["key"];
+    let refused = &schemas["schemas"]["FieldRefusal"]["allOf"][1]["properties"]["field"];
+    for key in [own, refused] {
+        assert_eq!(key["maxLength"], crate::MAX_KEY, "{key}");
     }
 }

@@ -173,6 +173,8 @@ The two read and judge alike: `Value::from_text` reads what a person typed
 as the package's `fromText` does, and `Field::problems` finds in a
 definition what its `definitionProblems` finds — a key that is no name, a
 least above a most, a choice with no option to offer — before you save it.
+A server that refuses a definition with them publishes them as
+`FieldDefinitionProblem`.
 
 ## What the crate leaves to you
 
