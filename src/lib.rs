@@ -86,12 +86,15 @@ mod value;
 mod values;
 
 pub use error::{Error, Refused, Rule};
-pub use field::{Choice, Field, Pattern, PatternError, Rules, MAX_PATTERN, PATTERN_SIZE_LIMIT};
+pub use field::{
+    Choice, DefinitionProblem, Field, Pattern, PatternError, ProblemName, Rules, SettingName,
+    MAX_KEY, MAX_PATTERN, PATTERN_SIZE_LIMIT,
+};
 pub use query::{Comparison, Unsupported};
 pub use sql::{install, SQL};
 pub use value::{
-    FieldType, Reference, Value, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL, MAX_INTEGER,
-    MAX_KIND, MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
+    FieldType, Reference, Unreadable, Value, MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_EMAIL,
+    MAX_INTEGER, MAX_KIND, MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
 };
 pub use values::{Definitions, Record, Values};
 

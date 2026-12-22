@@ -14,6 +14,17 @@ use crate::value::{
 };
 use crate::{Refused, Rule, Value};
 
+/// The most characters a field's key may have: a longer one is a
+/// definition's problem ([`Field::problems`]).
+///
+/// ```
+/// use magic_fields::{Field, ProblemName, Rules, MAX_KEY};
+/// use uuid::Uuid;
+///
+/// let long = Field::new(Uuid::nil(), "a".repeat(MAX_KEY + 1), Rules::Boolean);
+/// assert_eq!(long.problems()[0].problem(), ProblemName::TooLong);
+/// ```
+pub const MAX_KEY: usize = 255;
 /// The most characters a pattern's source may have.
 ///
 /// ```
@@ -130,6 +141,85 @@ impl Field {
     /// Its type.
     pub fn field_type(&self) -> FieldType {
         self.rules.field_type()
+    }
+
+    /// What the definition lacks or contradicts, in the order the Vue
+    /// package's `definitionProblems` says them: a key, its bounds in order
+    /// and within what the crate holds, an option offered and none twice, a
+    /// kind. The crate takes a field with any of these and checks values
+    /// against it as it is — a text whose least is more than its most takes
+    /// no value — so an application checks them before it saves a
+    /// definition.
+    ///
+    /// A pattern or a bound that does not read is no `Field` at all: it is
+    /// refused when the definition is read ([`Pattern::new`], the JSON of a
+    /// bound), so the package's `bad_pattern` and `bad_bound` are not
+    /// among these.
+    ///
+    /// ```
+    /// use magic_fields::{Field, ProblemName, Rules, SettingName};
+    /// use uuid::Uuid;
+    ///
+    /// let size = Rules::Text { min_length: Some(10), max_length: Some(3), pattern: None };
+    /// let problems = Field::new(Uuid::nil(), "Size", size).problems();
+    /// assert_eq!(problems.len(), 2);
+    /// assert_eq!((problems[0].setting(), problems[0].problem()), (SettingName::Key, ProblemName::BadKey));
+    /// assert_eq!(
+    ///     (problems[1].setting(), problems[1].problem()),
+    ///     (SettingName::MinLength, ProblemName::MinAboveMax),
+    /// );
+    /// assert!(Field::new(Uuid::nil(), "size", Rules::text(3)).problems().is_empty());
+    /// ```
+    pub fn problems(&self) -> Vec<DefinitionProblem> {
+        let mut found = Problems(Vec::new());
+        if self.key.is_empty() {
+            found.add(SettingName::Key, ProblemName::NoKey);
+        } else if !is_name(&self.key) {
+            found.add(SettingName::Key, ProblemName::BadKey);
+        } else if self.key.len() > MAX_KEY {
+            found.too_long(SettingName::Key, MAX_KEY);
+        }
+        match &self.rules {
+            Rules::Text {
+                min_length,
+                max_length,
+                ..
+            } => {
+                for (setting, length) in [
+                    (SettingName::MinLength, min_length),
+                    (SettingName::MaxLength, max_length),
+                ] {
+                    if length.is_some_and(|n| n as usize > MAX_TEXT) {
+                        found.too_long(setting, MAX_TEXT);
+                    }
+                }
+                found.in_order(SettingName::MinLength, *min_length, *max_length);
+            }
+            Rules::Integer { min, max } => found.in_order(SettingName::Min, *min, *max),
+            Rules::Decimal { min, max, .. } => found.in_order(SettingName::Min, *min, *max),
+            Rules::Date { min, max } => found.in_order(SettingName::Min, *min, *max),
+            Rules::DateTime { min, max } => {
+                // Compared to the microsecond, as the package reads a moment.
+                let micros = |t: &OffsetDateTime| t.unix_timestamp_nanos().div_euclid(1000);
+                found.in_order(
+                    SettingName::Min,
+                    min.as_ref().map(micros),
+                    max.as_ref().map(micros),
+                );
+            }
+            Rules::Choice { options } => found.options(options),
+            Rules::MultiChoice { options, min, max } => {
+                found.options(options);
+                found.counts((*min, *max), MAX_CHOICES);
+            }
+            Rules::Reference { kind } => found.kind(kind),
+            Rules::MultiReference { kind, min, max } => {
+                found.kind(kind);
+                found.counts((*min, *max), MAX_REFERENCES);
+            }
+            Rules::Boolean | Rules::Email | Rules::Phone => {}
+        }
+        found.0
     }
 
     /// Checks `value`, the value a record is to hold for the field (`None`:
@@ -543,12 +633,14 @@ impl Rules {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FieldChoice"))]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldChoice, description = "An option of a custom field whose value is one or more of its options: its id, and whether it is archived. Its label and its place among the others are the application's."))]
 pub struct Choice {
     /// Its id: the key of its row in the application's options.
     #[cfg_attr(test, ts(type = "string"))]
     id: Uuid,
     /// Whether it is offered for no new value.
     #[serde(default)]
+    #[cfg_attr(feature = "utoipa", schema(default = false))]
     #[cfg_attr(test, ts(optional = nullable))]
     archived: bool,
 }
@@ -680,6 +772,171 @@ pub enum PatternError {
     /// It is no regular expression; the text says where and why.
     #[error("not a pattern: {0}")]
     Syntax(String),
+}
+
+/// What a definition lacks or contradicts ([`Field::problems`]): the setting
+/// it is about, what is wrong with it, and, for a setting that is too much,
+/// the most it may be.
+///
+/// JSON writes it as the Vue package's `DefinitionProblem` is written, the
+/// most left out when there is none:
+///
+/// ```
+/// use magic_fields::{Field, Rules};
+/// use uuid::Uuid;
+///
+/// let notes = Field::new(Uuid::nil(), "notes", Rules::text(1000));
+/// assert_eq!(
+///     serde_json::to_string(&notes.problems()).unwrap(),
+///     r#"[{"setting":"max_length","problem":"too_long","max":512}]"#,
+/// );
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldDefinitionProblem, description = "What a custom field's definition lacks or contradicts: the setting it is about, what is wrong with it, and for a setting that is too much, the most it may be."))]
+pub struct DefinitionProblem {
+    /// The setting it is about.
+    setting: SettingName,
+    /// What is wrong with it.
+    problem: ProblemName,
+    /// The most the setting may be, for a setting that is too much
+    /// (`too_long`): one of the crate's limits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "utoipa", schema(nullable = false, maximum = 512))]
+    // the largest limit: a test holds it
+    max: Option<u32>,
+}
+
+impl DefinitionProblem {
+    /// The setting it is about.
+    pub fn setting(&self) -> SettingName {
+        self.setting
+    }
+
+    /// What is wrong with it.
+    pub fn problem(&self) -> ProblemName {
+        self.problem
+    }
+
+    /// The most the setting may be, for one that is too much
+    /// ([`ProblemName::TooLong`]).
+    pub fn max(&self) -> Option<u32> {
+        self.max
+    }
+}
+
+/// The setting of a definition a [`DefinitionProblem`] is about: its key,
+/// or one of its rules, named as JSON names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldSettingName, description = "The setting of a custom field's definition a problem is about, as the definition's JSON names it: `key`; a text's `min_length` or `max_length`; `min` or `max`, of a value or of how many options or rows it holds; a choice's `options`; a reference's `kind`."))]
+#[non_exhaustive]
+pub enum SettingName {
+    /// The field's key.
+    Key,
+    /// A text's fewest characters.
+    MinLength,
+    /// A text's most characters.
+    MaxLength,
+    /// The least a value may be, or the fewest options or rows it may hold.
+    Min,
+    /// The most a value may be, or the most options or rows it may hold.
+    Max,
+    /// A choice's options.
+    Options,
+    /// A reference's kind.
+    Kind,
+}
+
+/// What is wrong with a setting of a definition ([`DefinitionProblem`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema), schema(as = FieldProblemName, description = "What is wrong with a setting of a custom field's definition: `no_key`, the key is empty; `bad_key`, it is not lowercase letters, digits and `_` led by a letter; `min_above_max`, the least is more than the most; `too_long`, the setting is more than is held at all (its `max`); `no_options`, a choice offers none, or only archived ones; `repeated_option`, an option is there twice; `no_kind`, a reference has no kind; `bad_kind`, the kind is not a name of at most 40 characters."))]
+#[non_exhaustive]
+pub enum ProblemName {
+    /// The key is empty.
+    NoKey,
+    /// The key is not lowercase letters, digits and `_`, starting with a
+    /// letter.
+    BadKey,
+    /// The least is more than the most.
+    MinAboveMax,
+    /// The setting is more than the crate holds: the most is
+    /// [`DefinitionProblem::max`].
+    TooLong,
+    /// A choice offers no option: none, or all archived.
+    NoOptions,
+    /// An option is there twice.
+    RepeatedOption,
+    /// A reference has no kind.
+    NoKind,
+    /// The kind is not lowercase letters, digits and `_`, starting with a
+    /// letter, of at most [`MAX_KIND`](crate::MAX_KIND) characters.
+    BadKind,
+}
+
+/// The problems found so far, in their order.
+struct Problems(Vec<DefinitionProblem>);
+
+impl Problems {
+    fn add(&mut self, setting: SettingName, problem: ProblemName) {
+        self.0.push(DefinitionProblem {
+            setting,
+            problem,
+            max: None,
+        });
+    }
+
+    fn too_long(&mut self, setting: SettingName, most: usize) {
+        self.0.push(DefinitionProblem {
+            setting,
+            problem: ProblemName::TooLong,
+            max: Some(u32::try_from(most).unwrap_or(u32::MAX)),
+        });
+    }
+
+    /// The least after the most, said of `setting`.
+    fn in_order<T: PartialOrd>(&mut self, setting: SettingName, min: Option<T>, max: Option<T>) {
+        if let (Some(min), Some(max)) = (min, max) {
+            if min > max {
+                self.add(setting, ProblemName::MinAboveMax);
+            }
+        }
+    }
+
+    /// A list's `min` and `max`: each no more than `limit`, in order.
+    fn counts(&mut self, (min, max): (Option<u32>, Option<u32>), limit: usize) {
+        for (setting, count) in [(SettingName::Min, min), (SettingName::Max, max)] {
+            if count.is_some_and(|n| n as usize > limit) {
+                self.too_long(setting, limit);
+            }
+        }
+        self.in_order(SettingName::Min, min, max);
+    }
+
+    fn options(&mut self, options: &[Choice]) {
+        if options.iter().all(|o| o.archived) {
+            self.add(SettingName::Options, ProblemName::NoOptions);
+        }
+        if (1..options.len()).any(|i| options[..i].iter().any(|o| o.id == options[i].id)) {
+            self.add(SettingName::Options, ProblemName::RepeatedOption);
+        }
+    }
+
+    fn kind(&mut self, kind: &str) {
+        if kind.is_empty() {
+            self.add(SettingName::Kind, ProblemName::NoKind);
+        } else if !is_name(kind) || kind.chars().count() > crate::MAX_KIND {
+            self.add(SettingName::Kind, ProblemName::BadKind);
+        }
+    }
+}
+
+/// Lowercase letters, digits and `_`, starting with a letter.
+fn is_name(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_lowercase())
+        && text
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// Checks a text's length against the field's bounds, its most never more

@@ -14,7 +14,8 @@ use crate::{Field, FieldType, Rules, Value, Values};
 /// (a multiple choice `Equals` a [`Value::Choice`] when it holds that
 /// option, several references a [`Value::Reference`] when they hold that
 /// row); the texts, numbers, dates and moments are ordered too, and take
-/// the rest.
+/// the rest but [`Contains`](Self::Contains), which only a text, an email
+/// and a phone take.
 ///
 /// ```
 /// use magic_fields::{Comparison, Value};
@@ -42,6 +43,13 @@ pub enum Comparison {
     Set,
     /// The record holds no value for the field.
     Unset,
+    /// The record's text holds this one, in any case — `Contains("abc")`
+    /// finds `xABCx` — as the database's collation folds it (`ILIKE`). A
+    /// `%`, a `_` or a `\` in it is that character, no wildcard.
+    ///
+    /// It reads every value of the field rather than the index of its type,
+    /// which orders the texts but cannot find one inside another.
+    Contains(String),
 }
 
 /// A comparison or a sort a field's type does not take, or a value the
@@ -137,6 +145,9 @@ impl Values {
         let column = self
             .column_of(field)
             .ok_or_else(|| Unsupported::of(field, "compared"))?;
+        if let Comparison::Contains(part) = comparison {
+            return self.push_contains(query, owner, field, part);
+        }
         let ordered = ordered(field.field_type());
         let (op, values): (&str, Vec<&Value>) = match comparison {
             Comparison::Set => ("", vec![]),
@@ -249,6 +260,83 @@ impl Values {
         Ok(format!("{alias}.{column}"))
     }
 
+    /// Pushes the SQL expression of the text the record whose key is the SQL
+    /// expression `owner` (`e.id`) holds for `field` — a text, an email or a
+    /// phone — or `NULL` when it holds none: a scalar subquery, its field
+    /// bound, for a listing to search, show or compare the text its own way
+    /// (folding accents, say, as [`Comparison::Contains`] does not).
+    ///
+    /// ```
+    /// use magic_fields::{Field, Rules, Values};
+    /// use sqlx::{Postgres, QueryBuilder};
+    /// use uuid::Uuid;
+    ///
+    /// let values = Values::new("equipment_values", "equipment");
+    /// let plate = Field::new(Uuid::nil(), "plate", Rules::text(10));
+    ///
+    /// let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM equipment e WHERE lower(");
+    /// values.push_text(&mut query, "e.id", &plate).unwrap();
+    /// query.push(") LIKE 'abc%'");
+    /// assert_eq!(
+    ///     query.sql(),
+    ///     "SELECT e.id FROM equipment e WHERE lower((SELECT v.value_text FROM \"equipment_values\" v \
+    ///      WHERE v.owner_id = e.id AND v.ordinal = 0 AND v.field_id = $1)) LIKE 'abc%'",
+    /// );
+    /// ```
+    pub fn push_text(
+        &self,
+        query: &mut QueryBuilder<'_, Postgres>,
+        owner: &str,
+        field: &Field,
+    ) -> Result<(), Unsupported> {
+        if !texts(field.field_type()) {
+            return Err(Unsupported::of(field, "read as a text"));
+        }
+        query.push(format!(
+            "(SELECT v.value_text FROM {} v WHERE v.owner_id = {owner} AND v.ordinal = 0 AND v.field_id = ",
+            self.quoted()
+        ));
+        query.push_bind(field.id()).push(")");
+        Ok(())
+    }
+
+    fn push_contains(
+        &self,
+        query: &mut QueryBuilder<'_, Postgres>,
+        owner: &str,
+        field: &Field,
+        part: &str,
+    ) -> Result<(), Unsupported> {
+        if !texts(field.field_type()) {
+            return Err(Unsupported::of(field, "compared so"));
+        }
+        if part.contains('\0') {
+            return Err(Unsupported::of(
+                field,
+                "compared with a value the database cannot hold",
+            ));
+        }
+        let mut pattern = String::with_capacity(part.len() + 2);
+        pattern.push('%');
+        for c in part.chars() {
+            if matches!(c, '%' | '_' | '\\') {
+                pattern.push('\\');
+            }
+            pattern.push(c);
+        }
+        pattern.push('%');
+        query.push(format!(
+            "{owner} IN (SELECT v.owner_id FROM {} v WHERE v.field_id = ",
+            self.quoted()
+        ));
+        query
+            .push_bind(field.id())
+            .push(" AND v.value_text ILIKE ")
+            .push_bind(pattern)
+            .push(" ESCAPE '\\')");
+        Ok(())
+    }
+
     fn column_of(&self, field: &Field) -> Option<String> {
         Some(
             match field.rules() {
@@ -278,6 +366,11 @@ fn ordered(t: FieldType) -> bool {
             | FieldType::Date
             | FieldType::DateTime
     )
+}
+
+/// Whether a type is kept as a text: a text, an email, a phone.
+fn texts(t: FieldType) -> bool {
+    matches!(t, FieldType::Text | FieldType::Email | FieldType::Phone)
 }
 
 fn bind_of(field: &Field, value: &Value) -> Option<Bind> {

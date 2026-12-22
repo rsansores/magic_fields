@@ -16,7 +16,28 @@ export interface Labels {
   reference?: (reference: FieldReference, field: Field) => string
 }
 
-/** How a value is said: in which locale, in which time zone, in whose words. */
+/**
+ * How the host says a date, a moment and a number, in its own formats —
+ * its translator's `d()` and `n()` — rather than the package's `Intl`.
+ * Each one left out is said by the package, in `locale`.
+ */
+export interface Say {
+  /** A date, as the crate writes it: `YYYY-MM-DD` (a negative year with a leading `-`). */
+  date?: (date: string) => string
+  /** A moment, as the crate writes it: RFC 3339, with its offset. */
+  moment?: (moment: string) => string
+  /**
+   * A number, with exactly `fractionDigits` digits after the point: a whole
+   * number with none, a decimal with as many as it is written with (`12.50`
+   * with two). A decimal of more digits than a JavaScript number holds
+   * exactly (15) is said with the signs this says `-1234567.5` with, one
+   * digit after the point — its group, its point, its minus — around its
+   * own digits, every one kept.
+   */
+  number?: (value: number, fractionDigits: number) => string
+}
+
+/** How a value is said: in which locale, in which time zone, in whose words and formats. */
 export interface SayOptions {
   labels?: Labels
   /** A BCP 47 locale; the runtime's when left out. */
@@ -24,6 +45,8 @@ export interface SayOptions {
   /** The IANA time zone a moment is said in; the runtime's when left out. */
   timeZone?: string
   messages?: Messages
+  /** The host's formats for a date, a moment and a number. */
+  say?: Say
 }
 
 /** Whether `a` and `b` are the same value: a decimal by its number, a moment by its instant. */
@@ -75,15 +98,21 @@ export function cellText(
     case 'phone':
       return value.value
     case 'integer':
-      return new Intl.NumberFormat(options.locale).format(value.value)
+      return options.say?.number
+        ? options.say.number(value.value, 0)
+        : new Intl.NumberFormat(options.locale).format(value.value)
     case 'decimal':
-      return decimalText(value.value, options.locale)
+      return options.say?.number
+        ? saidDecimal(value.value, options.say.number)
+        : decimalText(value.value, options.locale)
     case 'boolean':
       return value.value ? messages.yes : messages.no
     case 'date':
-      return dateText(value.value, options.locale)
+      return options.say?.date ? options.say.date(value.value) : dateText(value.value, options.locale)
     case 'datetime':
-      return momentText(value.value, options.locale, options.timeZone)
+      return options.say?.moment
+        ? options.say.moment(value.value)
+        : momentText(value.value, options.locale, options.timeZone)
     case 'choice':
       return option(value.value)
     case 'multi_choice':
@@ -107,6 +136,28 @@ function decimalText(text: string, locale?: string): string {
     minimumFractionDigits: fraction,
     maximumFractionDigits: fraction,
   }).format(exact)
+}
+
+/** The digits a JavaScript number carries exactly, whatever they are. */
+const EXACT_DIGITS = 15
+/** What the signs of a number are read off: a minus, a group, a point. */
+const SIGNS = /^(\D*)1(\D*)234\D*567(\D*)5\D*$/
+
+/**
+ * A decimal said through the host's `number`, every digit kept and none
+ * forced: `12.50` stays `12.50`. Within a number's exact digits, as the
+ * number; past them — the crate takes up to 30 characters — its own digits,
+ * grouped and pointed with the signs `number` says.
+ */
+function saidDecimal(text: string, number: NonNullable<Say['number']>): string {
+  if (!isDecimal(text)) return text
+  const negative = text.startsWith('-')
+  const [rawWhole = '', fraction = ''] = (negative ? text.slice(1) : text).split('.')
+  const whole = rawWhole.replace(/^0+(?=\d)/, '')
+  if (whole.length + fraction.length <= EXACT_DIGITS) return number(Number(text), fraction.length)
+  const [, minus = '-', group = '', point = '.'] = SIGNS.exec(number(-1234567.5, 1)) ?? []
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, group)
+  return `${negative ? minus : ''}${grouped}${fraction ? point + fraction : ''}`
 }
 
 function dateText(text: string, locale?: string): string {

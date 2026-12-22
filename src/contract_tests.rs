@@ -10,7 +10,7 @@ use time::macros::{date, datetime};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::field::{MAX_PATTERN, PATTERN_SIZE_LIMIT};
+use crate::field::{MAX_KEY, MAX_PATTERN, PATTERN_SIZE_LIMIT};
 use crate::value::{
     MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_DECIMAL_TEXT, MAX_EMAIL, MAX_INTEGER, MAX_KIND,
     MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
@@ -912,6 +912,7 @@ fn the_json_the_package_reads_is_the_contract() {
             "MAX_CHOICES": MAX_CHOICES,
             "MAX_REFERENCES": MAX_REFERENCES,
             "MAX_KIND": MAX_KIND,
+            "MAX_KEY": MAX_KEY,
             "MAX_PATTERN": MAX_PATTERN,
             "PATTERN_SIZE_LIMIT": PATTERN_SIZE_LIMIT,
             "MIN_DATE": Value::Date(MIN_DATE),
@@ -1038,4 +1039,240 @@ fn the_packages_types_are_generated_from_these() {
         text.push('\n');
     }
     matches_contract("types.ts", &text);
+}
+
+/// What the crate reads a text as, for every type a person enters as text:
+/// the package's `fromText` is held to it, text for text.
+#[test]
+fn the_package_reads_a_text_as_the_crate_does() {
+    let long_integer = MAX_INTEGER.to_string();
+    let past_integer = (MAX_INTEGER + 1).to_string();
+    let long_decimal = "1".repeat(MAX_DECIMAL_TEXT + 1);
+    let cases: Vec<(FieldType, &str)> = vec![
+        (FieldType::Text, ""),
+        (FieldType::Text, " \t\n"),
+        (FieldType::Text, "  a b "),
+        (FieldType::Text, "\u{FEFF}"),
+        (FieldType::Text, "\u{85}"),
+        (FieldType::Text, "\u{A0}x\u{3000}"),
+        (FieldType::Email, " ana@example.com\n"),
+        (FieldType::Email, "not an address"),
+        (FieldType::Phone, "\u{FEFF}+52 999 123 4567 "),
+        (FieldType::Phone, "\u{85}555"),
+        (FieldType::Integer, " -42 "),
+        (FieldType::Integer, "007"),
+        (FieldType::Integer, "-0"),
+        (FieldType::Integer, &long_integer),
+        (FieldType::Integer, &past_integer),
+        (FieldType::Integer, "+1"),
+        (FieldType::Integer, "1.5"),
+        (FieldType::Integer, "1e3"),
+        (FieldType::Integer, "-"),
+        (FieldType::Integer, "1 2"),
+        (FieldType::Integer, "99999999999999999999"),
+        (FieldType::Decimal, "-12.50"),
+        (FieldType::Decimal, " 0.001 "),
+        (FieldType::Decimal, "007.10"),
+        (FieldType::Decimal, "+1"),
+        (FieldType::Decimal, "1."),
+        (FieldType::Decimal, ".5"),
+        (FieldType::Decimal, "1e3"),
+        (FieldType::Decimal, "1,5"),
+        (FieldType::Decimal, &long_decimal),
+        (FieldType::Date, "2028-02-29"),
+        (FieldType::Date, " 0000-01-01 "),
+        (FieldType::Date, "9999-12-31"),
+        (FieldType::Date, "2026-02-29"),
+        (FieldType::Date, "2026-13-01"),
+        (FieldType::Date, "2026-1-5"),
+        (FieldType::Date, "-0001-01-01"),
+        (FieldType::Date, "12026-01-01"),
+        (FieldType::Date, "2026-01-01T00:00:00Z"),
+        (FieldType::DateTime, "2026-12-15T09:30:00-06:00"),
+        (FieldType::DateTime, "2026-12-15t15:30:00.000001z"),
+        (FieldType::DateTime, "2026-12-15T15:30:00.123456789Z"),
+        (FieldType::DateTime, "2026-12-15T15:30:00.5+05:30"),
+        (FieldType::DateTime, "2026-12-15T09:30:00"),
+        (FieldType::DateTime, "2026-12-15 09:30:00Z"),
+        (FieldType::DateTime, "2026-12-15T24:00:00Z"),
+        (FieldType::DateTime, "2026-12-15T09:30:60Z"),
+        (FieldType::DateTime, "2026-12-15T09:30:00.1234567890Z"),
+        (FieldType::DateTime, "2026-12-15T09:30:00+24:00"),
+        (FieldType::DateTime, "2026-12-15T09:30:00+05:60"),
+        (FieldType::DateTime, "2026-02-30T09:30:00Z"),
+        (FieldType::DateTime, "2026-12-15T09:30Z"),
+    ];
+    let read: Vec<serde_json::Value> = cases
+        .into_iter()
+        .map(|(field_type, text)| {
+            let read = match Value::from_text(field_type, text) {
+                Ok(value) => json!(value),
+                Err(_) => json!("unreadable"),
+            };
+            json!({ "type": field_type, "text": text, "read": read })
+        })
+        .collect();
+    fixture(
+        "texts",
+        "the_package_reads_a_text_as_the_crate_does",
+        "FieldType, FieldValue",
+        "Array<{ type: FieldType; text: string; read: FieldValue | null | 'unreadable' }>",
+        read,
+    );
+}
+
+/// What the crate finds wrong with a definition: the package's
+/// `definitionProblems` is held to it, problem for problem and in order.
+#[test]
+fn the_package_finds_the_problems_the_crate_finds() {
+    let text = |min_length, max_length| Rules::Text {
+        min_length,
+        max_length,
+        pattern: Some(Pattern::new("^[A-Z]+$").unwrap()),
+    };
+    let multi = |options: Vec<Choice>, min, max| Rules::MultiChoice { options, min, max };
+    let photos = |kind: &str, min, max| Rules::MultiReference {
+        kind: kind.into(),
+        min,
+        max,
+    };
+    let cases: Vec<(&str, Field)> = vec![
+        ("a field with none", field("plate", text(Some(1), Some(10)))),
+        ("no key", field("", Rules::Boolean)),
+        ("a key with a capital", field("Plate", Rules::Email)),
+        ("a key led by a digit", field("2plate", Rules::Phone)),
+        (
+            "a key past the most",
+            Field::new(NONE, "k".repeat(MAX_KEY + 1), Rules::Boolean),
+        ),
+        (
+            "a key at the most",
+            Field::new(NONE, "k".repeat(MAX_KEY), Rules::Boolean),
+        ),
+        (
+            "a text past the most",
+            field("notes", text(Some(600), Some(513))),
+        ),
+        (
+            "a text shorter than long",
+            field("notes", text(Some(5), Some(4))),
+        ),
+        (
+            "an integer whose least is above its most",
+            field(
+                "hours",
+                Rules::Integer {
+                    min: Some(5),
+                    max: Some(4),
+                },
+            ),
+        ),
+        (
+            "a decimal in order by its number",
+            field(
+                "price",
+                Rules::Decimal {
+                    min: Some(Decimal::new(1250, 2)),
+                    max: Some(Decimal::new(125, 1)),
+                    scale: Some(2),
+                },
+            ),
+        ),
+        (
+            "a decimal out of order",
+            field(
+                "price",
+                Rules::Decimal {
+                    min: Some(Decimal::new(1251, 2)),
+                    max: Some(Decimal::new(125, 1)),
+                    scale: None,
+                },
+            ),
+        ),
+        (
+            "a date out of order",
+            field(
+                "since",
+                Rules::Date {
+                    min: Some(date!(2026 - 01 - 02)),
+                    max: Some(date!(2026 - 01 - 01)),
+                },
+            ),
+        ),
+        (
+            "a moment in order once its offset is counted",
+            field(
+                "at",
+                Rules::DateTime {
+                    min: Some(datetime!(2026-01-01 00:00 +1)),
+                    max: Some(datetime!(2026-01-01 00:00 UTC)),
+                },
+            ),
+        ),
+        (
+            "a moment out of order once its offset is counted",
+            field(
+                "at",
+                Rules::DateTime {
+                    min: Some(datetime!(2026-01-01 00:00 -1)),
+                    max: Some(datetime!(2026-01-01 00:00 UTC)),
+                },
+            ),
+        ),
+        ("a choice with no option", field("size", Rules::choice([]))),
+        (
+            "a choice whose options are archived",
+            field("size", Rules::choice([Choice::archived(A)])),
+        ),
+        (
+            "a choice with an option twice",
+            field("size", Rules::choice([Choice::new(A), Choice::new(A)])),
+        ),
+        (
+            "a multiple choice past the most",
+            field(
+                "tags",
+                multi(vec![Choice::new(A), Choice::new(B)], Some(65), Some(70)),
+            ),
+        ),
+        (
+            "a multiple choice out of order",
+            field("tags", multi(vec![Choice::new(A)], Some(3), Some(2))),
+        ),
+        (
+            "a reference with no kind",
+            field("seller", Rules::reference("")),
+        ),
+        (
+            "a reference of a kind with a capital",
+            field("seller", Rules::reference("User")),
+        ),
+        (
+            "a reference of a kind too long",
+            field("seller", Rules::reference("a".repeat(MAX_KIND + 1))),
+        ),
+        (
+            "several references past the most",
+            field("photos", photos("file", Some(65), Some(65))),
+        ),
+        (
+            "several references out of order",
+            field("photos", photos("file", Some(3), Some(2))),
+        ),
+        (
+            "everything wrong at once",
+            field("", photos("", Some(70), Some(65))),
+        ),
+    ];
+    let found: Vec<serde_json::Value> = cases
+        .into_iter()
+        .map(|(case, field)| json!({ "case": case, "field": field, "problems": field.problems() }))
+        .collect();
+    fixture(
+        "problems",
+        "the_package_finds_the_problems_the_crate_finds",
+        "Field",
+        "Array<{ case: string; field: Field; problems: Array<{ setting: string; problem: string; max?: number }> }>",
+        found,
+    );
 }

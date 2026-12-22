@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fields from './contract/fixtures/fields.js'
+import problems from './contract/fixtures/problems.js'
 import type { Field } from './contract/types.js'
 import {
   FIELD_TYPES,
@@ -130,4 +131,11 @@ describe('a default', () => {
       rule: 'archived_choice',
     })
   })
+})
+
+describe('the problems of a definition', () => {
+  for (const { case: name, field, problems: found } of problems)
+    it(`are the crate’s, in its order: ${name}`, () => {
+      expect(definitionProblems(field)).toEqual(found)
+    })
 })

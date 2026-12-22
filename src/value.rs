@@ -309,6 +309,173 @@ impl Value {
     }
 }
 
+/// A text that is no value of its field's type ([`Value::from_text`]).
+///
+/// ```
+/// use magic_fields::{FieldType, Value};
+///
+/// let refused = Value::from_text(FieldType::Integer, "1.5").unwrap_err();
+/// assert_eq!(refused.field_type(), FieldType::Integer);
+/// assert_eq!(refused.to_string(), "not a value of type integer");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("not a value of type {field_type}")]
+pub struct Unreadable {
+    field_type: FieldType,
+}
+
+impl Unreadable {
+    /// The type the text was read as.
+    pub fn field_type(&self) -> FieldType {
+        self.field_type
+    }
+}
+
+impl Value {
+    /// The value of a field of `field_type` that `text` is, as a person
+    /// types it: `None` for a blank text, which is no value. What the Vue
+    /// package's `fromText` reads, the crate reads, text for text.
+    ///
+    /// Only the types a person enters as text read one: a text, a whole
+    /// number, a decimal, a date, a moment, an email and a phone. The text
+    /// is read with the spaces around it trimmed (as JavaScript's `trim`
+    /// trims them), and kept as it is for a text, which is not trimmed: a
+    /// whole number is digits after an optional `-`, no larger than
+    /// [`MAX_INTEGER`]; a decimal is written as JSON writes one (`-12.50`);
+    /// a date as `YYYY-MM-DD`, its year in four digits; a moment as RFC
+    /// 3339, with its offset (`2026-12-15T09:30:00-06:00`), to the
+    /// nanosecond — a moment finer than a microsecond is read, and
+    /// [`Field::validate`](crate::Field::validate) refuses it. Any other
+    /// text, or a text for a type that does not read one, is
+    /// [`Unreadable`]. What the value may be beyond its type — its bounds,
+    /// its pattern — is its field's to check.
+    ///
+    /// ```
+    /// use magic_fields::{FieldType, Value};
+    ///
+    /// assert_eq!(Value::from_text(FieldType::Integer, " 42 "), Ok(Some(Value::Integer(42))));
+    /// assert_eq!(Value::from_text(FieldType::Decimal, "12.50"), Ok(Some(Value::Decimal("12.50".parse().unwrap()))));
+    /// assert_eq!(Value::from_text(FieldType::Text, "  "), Ok(None));
+    /// assert!(Value::from_text(FieldType::Date, "2026-02-30").is_err());
+    /// assert!(Value::from_text(FieldType::Boolean, "true").is_err());
+    /// ```
+    pub fn from_text(field_type: FieldType, text: &str) -> Result<Option<Self>, Unreadable> {
+        let unreadable = Unreadable { field_type };
+        let read_as_text = matches!(
+            field_type,
+            FieldType::Text
+                | FieldType::Integer
+                | FieldType::Decimal
+                | FieldType::Date
+                | FieldType::DateTime
+                | FieldType::Email
+                | FieldType::Phone
+        );
+        if !read_as_text {
+            return Err(unreadable);
+        }
+        let trimmed = text.trim_matches(is_js_space);
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        let value = match field_type {
+            FieldType::Text => Some(Self::Text(text.to_owned())),
+            FieldType::Email => Some(Self::Email(trimmed.to_owned())),
+            FieldType::Phone => Some(Self::Phone(trimmed.to_owned())),
+            FieldType::Integer => integer_of(trimmed).map(Self::Integer),
+            FieldType::Decimal => decimal::parse(trimmed).map(Self::Decimal),
+            FieldType::Date => date_of(trimmed).map(Self::Date),
+            FieldType::DateTime => moment_of(trimmed).map(Self::DateTime),
+            _ => None,
+        };
+        value.map(Some).ok_or(unreadable)
+    }
+}
+
+/// Whether JavaScript's `String.prototype.trim` trims `c`: its white space
+/// and line terminators, which are not quite Rust's (`U+FEFF` is one, `U+0085`
+/// is not).
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{B}' | '\u{C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+/// Digits after an optional `-`, within [`MAX_INTEGER`] either way.
+fn integer_of(text: &str) -> Option<i64> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<i64>()
+        .ok()
+        .filter(|n| n.unsigned_abs() <= MAX_INTEGER as u64)
+}
+
+/// `YYYY-MM-DD`, its year in four digits, a day of the calendar.
+fn date_of(text: &str) -> Option<Date> {
+    let b = text.as_bytes();
+    let shaped = b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && [0, 1, 2, 3, 5, 6, 8, 9]
+            .iter()
+            .all(|&i| b[i].is_ascii_digit());
+    if !shaped {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| text[range].parse::<u16>().ok();
+    let month = time::Month::try_from(u8::try_from(number(5..7)?).ok()?).ok()?;
+    let day = u8::try_from(number(8..10)?).ok()?;
+    Date::from_calendar_date(i32::from(number(0..4)?), month, day).ok()
+}
+
+/// An RFC 3339 moment: a date, `T`, the time to the second with up to nine
+/// digits of fraction, and `Z` or an offset of hours and minutes.
+fn moment_of(text: &str) -> Option<OffsetDateTime> {
+    static MOMENT: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let moment = MOMENT.get_or_init(|| {
+        regex::Regex::new(
+            r"^([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))$",
+        )
+        .expect("the pattern of a moment compiles")
+    });
+    let parts = moment.captures(text)?;
+    let number = |i: usize| {
+        parts
+            .get(i)
+            .map_or(Some(0), |m| m.as_str().parse::<u8>().ok())
+    };
+    let date = date_of(&parts[1])?;
+    let fraction = parts.get(5).map_or("", |m| m.as_str());
+    let nanos = format!("{fraction:0<9}").parse::<u32>().ok()?;
+    let time = time::Time::from_hms_nano(number(2)?, number(3)?, number(4)?, nanos).ok()?;
+    let sign = if parts.get(6).is_some_and(|m| m.as_str() == "-") {
+        -1
+    } else {
+        1
+    };
+    let (hours, minutes) = (number(7)?, number(8)?);
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    let offset = time::UtcOffset::from_hms(
+        sign * i8::try_from(hours).ok()?,
+        sign * i8::try_from(minutes).ok()?,
+        0,
+    )
+    .ok()?;
+    Some(time::PrimitiveDateTime::new(date, time).assume_offset(offset))
+}
+
 pub(crate) mod decimal {
     use rust_decimal::Decimal;
     use serde::{de, Deserialize, Deserializer, Serializer};
@@ -350,7 +517,7 @@ pub(crate) mod decimal {
 
     /// Digits with an optional sign and fraction: no exponent, no spaces,
     /// no `+`, never more digits than a `Decimal` holds.
-    fn parse(text: &str) -> Option<Decimal> {
+    pub(crate) fn parse(text: &str) -> Option<Decimal> {
         let digits = text.strip_prefix('-').unwrap_or(text);
         let (whole, fraction) = digits.split_once('.').unwrap_or((digits, "1"));
         let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());

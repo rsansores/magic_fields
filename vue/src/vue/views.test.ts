@@ -68,6 +68,13 @@ describe('the dispatcher', () => {
     expect(html).toBe('text-edit plate: !required')
   })
 
+  it('hands the state the host’s formats, so a cell says a value in them', async () => {
+    const axles = fields.find((f) => f.key === 'axles')!
+    const say = { number: (n: number, digits: number) => `${n.toFixed(digits)} (host)` }
+    const { html } = await render(axles, { mode: 'cell', modelValue: { type: 'integer', value: 4 }, say })
+    expect(html).toBe('integer-cell axles: 4 (host)')
+  })
+
   it('draws a type with no component as its missing slot, or nothing', async () => {
     const driver = fields.find((f) => f.type === 'reference')!
     expect((await render(driver, {}, { missing: () => h('b', 'no input for a reference') })).html).toBe(

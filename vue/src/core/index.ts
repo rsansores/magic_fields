@@ -42,7 +42,7 @@ export {
   changes,
   TEXT_TYPES,
 } from './values.js'
-export type { Labels, SayOptions, TextType } from './values.js'
+export type { Labels, Say, SayOptions, TextType } from './values.js'
 export {
   FIELD_TYPES,
   settingsOf,

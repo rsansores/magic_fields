@@ -118,6 +118,14 @@ field it leaves out keeps what the record holds. When you create a record,
 name every field you require, with `None` for one with no value, so that it
 is refused.
 
+`Values::holds` says whether a record holds a value for a field, and
+`Values::count_choices` how many records hold each option of a choice — what
+archiving one takes from. A listing filters its records by a field with
+`Values::push_filter` and a `Comparison` — a text holds another in any case
+with `Comparison::Contains` — sorts them with `Values::push_sort_join`, and
+reads a record's text as an SQL expression, to search it its own way, with
+`Values::push_text`.
+
 [`examples/trucks.rs`](https://github.com/rsansores/magic_fields/blob/main/examples/trucks.rs)
 does all of this against a database, and filters and sorts the trucks by
 their fields:
@@ -154,11 +162,19 @@ unstyled signature pad. It draws nothing else.
 **▶ [The demo](https://rsansores.github.io/magic_fields/)**.
 
 A `Field` is written as JSON for it — its id, key, whether it is required,
-and its rules tagged by type:
+and its rules tagged by type — and, behind the `utoipa` feature, published
+in your OpenAPI document as `Field`, its rules as `FieldRules`:
 
 ```json
 {"id": "…", "key": "axles", "required": false, "type": "integer", "min": 2, "max": 9}
 ```
+
+The two read and judge alike: `Value::from_text` reads what a person typed
+as the package's `fromText` does, and `Field::problems` finds in a
+definition what its `definitionProblems` finds — a key that is no name, a
+least above a most, a choice with no option to offer — before you save it.
+A server that refuses a definition with them publishes them as
+`FieldDefinitionProblem`.
 
 ## What the crate leaves to you
 
