@@ -1011,3 +1011,201 @@ async fn several_references_are_written_replaced_filtered_and_refused(pool: PgPo
     write(None).await.unwrap();
     assert_eq!(count(&pool, t.equipment).await, 0, "cleared");
 }
+
+#[sqlx::test]
+async fn a_text_is_found_inside_another_and_read_as_one(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let plate = flat_field(&pool, t.id, ff("Text", "plate")).await;
+    let mail = flat_field(&pool, t.id, ff("Email", "mail")).await;
+    let hours = flat_field(&pool, t.id, ff("Number", "hours")).await;
+    let (underscored, bare) = (common::id(), common::id());
+    for id in [underscored, bare] {
+        common::equipment(&pool, t.id, id).await;
+    }
+    let values = flat_values();
+    let mut tx = as_tenant(&pool, t.id).await;
+    for (owner, changes) in [
+        (
+            t.equipment,
+            vec![
+                (plate, Some(Value::Text("ABC-100%x".into()))),
+                (mail, Some(Value::Email("ana@example.com".into()))),
+            ],
+        ),
+        (
+            underscored,
+            vec![(plate, Some(Value::Text("abd_1".into())))],
+        ),
+    ] {
+        values
+            .write(&mut tx, &FlatDefinitions, owner, &changes)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    // Another tenant's text that holds every part searched: row security
+    // keeps it out.
+    let other = common::tenant(&pool).await;
+    let theirs = flat_field(&pool, other.id, ff("Text", "plate")).await;
+    let mut tx = as_tenant(&pool, other.id).await;
+    values
+        .write(
+            &mut tx,
+            &FlatDefinitions,
+            other.equipment,
+            &[(theirs, Some(Value::Text("abc-100%x abd_1".into())))],
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut tx = as_tenant(&pool, t.id).await;
+    let fields =
+        magic_fields::Definitions::fields(&FlatDefinitions, &mut tx, &[plate, mail, hours])
+            .await
+            .unwrap();
+    let field = |id: Uuid| fields.iter().find(|f| f.id() == id).unwrap();
+    for (of, part, mut expected) in [
+        (plate, "bc-", vec![t.equipment]),
+        (plate, "100%", vec![t.equipment]),
+        (plate, "%", vec![t.equipment]),
+        (plate, "_", vec![underscored]),
+        (plate, "D_1", vec![underscored]),
+        (plate, "c-1", vec![t.equipment]),
+        (plate, "", vec![t.equipment, underscored]),
+        (plate, "xyz", vec![]),
+        (mail, "EXAMPLE", vec![t.equipment]),
+    ] {
+        let mut query = QueryBuilder::<Postgres>::new("SELECT e.id FROM raw.equipment e WHERE ");
+        values
+            .push_filter(
+                &mut query,
+                "e.id",
+                field(of),
+                &Comparison::Contains(part.into()),
+            )
+            .unwrap();
+        let mut found: Vec<Uuid> = query
+            .build_query_scalar()
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        found.sort();
+        expected.sort();
+        assert_eq!(found, expected, "{part:?}");
+    }
+    let mut query = QueryBuilder::<Postgres>::new("");
+    for (of, part) in [(hours, "1"), (plate, "a\0b")] {
+        assert!(
+            values
+                .push_filter(
+                    &mut query,
+                    "e.id",
+                    field(of),
+                    &Comparison::Contains(part.into())
+                )
+                .is_err(),
+            "{part:?}"
+        );
+    }
+
+    let mut query = QueryBuilder::<Postgres>::new("SELECT e.id, ");
+    values.push_text(&mut query, "e.id", field(plate)).unwrap();
+    query.push(" FROM raw.equipment e ORDER BY 2 NULLS LAST");
+    let read: Vec<(Uuid, Option<String>)> =
+        query.build_query_as().fetch_all(&mut *tx).await.unwrap();
+    assert_eq!(
+        read,
+        [
+            (t.equipment, Some("ABC-100%x".to_owned())),
+            (underscored, Some("abd_1".to_owned())),
+            (bare, None),
+        ],
+        "each record's text, none for none, another tenant's not read"
+    );
+    assert!(values.push_text(&mut query, "e.id", field(hours)).is_err());
+}
+
+#[sqlx::test]
+async fn what_a_record_holds_and_how_many_hold_an_option_are_said(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let size = flat_field(&pool, t.id, ff("List", "size")).await;
+    let tags = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            multi_value: true,
+            ..ff("List", "tags")
+        },
+    )
+    .await;
+    let hours = flat_field(&pool, t.id, ff("Number", "hours")).await;
+    let option = |field| flat_option(&pool, t.id, field, false);
+    let (small, large, unused) = (option(size).await, option(size).await, option(size).await);
+    let (red, blue) = (option(tags).await, option(tags).await);
+    let (second, third) = (common::id(), common::id());
+    for id in [second, third] {
+        common::equipment(&pool, t.id, id).await;
+    }
+    let values = flat_values();
+    let mut tx = as_tenant(&pool, t.id).await;
+    for (owner, changes) in [
+        (
+            t.equipment,
+            vec![
+                (size, Some(Value::Choice(small))),
+                (tags, Some(Value::MultiChoice(vec![red, blue]))),
+                (hours, Some(Value::Integer(3))),
+            ],
+        ),
+        (
+            second,
+            vec![
+                (size, Some(Value::Choice(small))),
+                (tags, Some(Value::MultiChoice(vec![blue]))),
+            ],
+        ),
+        (third, vec![(size, Some(Value::Choice(large)))]),
+    ] {
+        values
+            .write(&mut tx, &FlatDefinitions, owner, &changes)
+            .await
+            .unwrap();
+    }
+
+    let counts = values.count_choices(&mut tx, size).await.unwrap();
+    assert_eq!(counts.len(), 2, "an option no record holds is not counted");
+    assert_eq!((counts[&small], counts[&large]), (2, 1));
+    assert!(!counts.contains_key(&unused));
+    let counts = values.count_choices(&mut tx, tags).await.unwrap();
+    assert_eq!(
+        (counts[&red], counts[&blue]),
+        (1, 2),
+        "a record each, not a row"
+    );
+    assert!(values
+        .count_choices(&mut tx, hours)
+        .await
+        .unwrap()
+        .is_empty());
+
+    assert!(values.holds(&mut tx, t.equipment, tags).await.unwrap());
+    assert!(values.holds(&mut tx, t.equipment, hours).await.unwrap());
+    assert!(!values.holds(&mut tx, third, tags).await.unwrap());
+    assert!(!values.holds(&mut tx, third, hours).await.unwrap());
+    tx.commit().await.unwrap();
+
+    let other = common::tenant(&pool).await;
+    let mut tx = as_tenant(&pool, other.id).await;
+    assert!(
+        values
+            .count_choices(&mut tx, size)
+            .await
+            .unwrap()
+            .is_empty(),
+        "another tenant counts none of them"
+    );
+    assert!(!values.holds(&mut tx, t.equipment, size).await.unwrap());
+}

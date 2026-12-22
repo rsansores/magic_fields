@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fields from './contract/fixtures/fields.js'
+import texts from './contract/fixtures/texts.js'
 import values from './contract/fixtures/values.js'
 import type { Field, FieldReference, FieldValue } from './contract/types.js'
 import { mergeMessages, englishMessages } from './messages.js'
@@ -14,6 +15,9 @@ import {
   sameValue,
   toText,
   TEXT_TYPES,
+  type Say,
+  type SayOptions,
+  type TextType,
 } from './values.js'
 
 const of = (key: string) => fields.find((f) => f.key === key)!
@@ -62,6 +66,105 @@ describe('a cell', () => {
   })
 })
 
+/**
+ * A host's own formats, as a host's translator says them in es-MX: a date
+ * by its day, short month and year, a moment as its numeric day and 24-hour
+ * time in the reader's zone, a number with exactly the digits asked for.
+ * (A host hands its `d()` and `n()`; `Intl` stands in for them here.)
+ */
+const hostSay: Say = {
+  date: (text) => {
+    const [y, m, d] = text.split('-').map(Number) as [number, number, number]
+    return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }).format(
+      new Date(y, m - 1, d),
+    )
+  },
+  moment: (text) => {
+    const at = new Date(text)
+    const zone = { timeZone: 'America/Mexico_City' }
+    const date = new Intl.DateTimeFormat('es-MX', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      ...zone,
+    })
+    const time = new Intl.DateTimeFormat('es-MX', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...zone,
+    })
+    return `${date.format(at)} ${time.format(at)}`
+  },
+  number: (value, digits) =>
+    new Intl.NumberFormat('es-MX', {
+      style: 'decimal',
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value),
+}
+
+describe('a cell in the host’s formats', () => {
+  const read = (value: FieldValue) =>
+    cellText(
+      fields.find((f) => f.type === value.type)!,
+      value,
+      { say: hostSay, locale: 'es-MX', labels },
+    )
+
+  it('says a date and a moment as the host does, in the reader’s zone', () => {
+    expect(read({ type: 'date', value: '2026-03-01' })).toBe('1 mar 2026')
+    expect(read({ type: 'datetime', value: '2026-12-16T20:30:00Z' })).toBe('16/12/2026 14:30')
+  })
+
+  it('says a whole number grouped, as the host’s whole numbers are', () => {
+    expect(read({ type: 'integer', value: 1234567 })).toBe('1,234,567')
+    expect(read({ type: 'integer', value: 1234567 })).toBe(
+      new Intl.NumberFormat('es-MX', { style: 'decimal', maximumFractionDigits: 0 }).format(1234567),
+    )
+  })
+
+  it('keeps exactly a decimal’s own scale', () => {
+    expect(read({ type: 'decimal', value: '12.50' })).toBe('12.50')
+    expect(read({ type: 'decimal', value: '3' })).toBe('3')
+    expect(read({ type: 'decimal', value: '-1234.5' })).toBe('-1,234.5')
+    expect(read({ type: 'decimal', value: '-0012.50' })).toBe('-12.50')
+  })
+
+  it('keeps every digit of a decimal past a number’s, in the host’s signs', () => {
+    expect(read({ type: 'decimal', value: '12345678901234567.25' })).toBe('12,345,678,901,234,567.25')
+    expect(read({ type: 'decimal', value: '-0012345678901234567' })).toBe('-12,345,678,901,234,567')
+    const german: Say = {
+      number: (value, digits) =>
+        new Intl.NumberFormat('de-DE', {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        }).format(value),
+    }
+    expect(cellText(of('capacity'), { type: 'decimal', value: '-1234567890123456.5' }, { say: german })).toBe(
+      '-1.234.567.890.123.456,5',
+    )
+  })
+
+  it('says the rest as the package does', () => {
+    expect(read({ type: 'text', value: 'Norte' })).toBe('Norte')
+    expect(read({ type: 'boolean', value: true })).toBe('Yes')
+    expect(read({ type: 'multi_choice', value: ['0193a4b2-7c00-7000-8000-000000000001'] })).toBe('Small')
+  })
+
+  it('leaves to the package what the host does not say', () => {
+    const onlyDates: SayOptions = { say: { date: () => 'a day' }, locale: 'en-US' }
+    expect(cellText(of('registered'), { type: 'date', value: '2026-03-01' }, onlyDates)).toBe('a day')
+    expect(cellText(of('axles'), { type: 'integer', value: 1234 }, onlyDates)).toBe('1,234')
+  })
+
+  it('says a refusal’s bound as the cell does', () => {
+    const axles = of('axles')
+    const refused = validate(axles, { type: 'integer', value: 10 })!
+    expect(refusalText(refused, axles, { say: { number: (n) => `#${n}` } })).toBe('At most #9.')
+  })
+})
+
 describe('a date before year 1', () => {
   it('is said as the date it is', () => {
     const date = fields.find((f) => f.type === 'date')!
@@ -93,6 +196,16 @@ describe('an input’s text', () => {
       if ((TEXT_TYPES as readonly string[]).includes(v.type))
         expect(fromText(v.type as (typeof TEXT_TYPES)[number], toText(v))).toEqual(v)
   })
+
+  for (const { type, text, read } of texts)
+    it(`reads as the crate reads it: ${type} ${JSON.stringify(text)}`, () => {
+      const value = fromText(type as TextType, text)
+      if (read === 'unreadable') expect(value).toBeUndefined()
+      else if (read === null) expect(value).toBeNull()
+      // The same value: a decimal by its number, a moment by its instant,
+      // whichever way each writes it.
+      else expect([value, sameValue(value, read)]).toEqual([expect.objectContaining({ type }), true])
+    })
 
   it('reads blank as none, and what is no value of the type as undefined', () => {
     expect(fromText('integer', '  ')).toBeNull()

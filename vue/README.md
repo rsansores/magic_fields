@@ -48,6 +48,28 @@ record.state(field.id).refusalText.value // "At most 9.", before anything is sen
 record.changes.value // what to send
 ```
 
+By default a change of what the record holds starts the form again, and
+every field is refused as a write of the whole record would be. A form that
+sends only what changed, over a record its host reads again whenever it
+likes, says so:
+
+```ts
+const record = useRecordFields(fields, {
+  held: () => query.data.value?.values, // undefined while it is being read
+  creating: () => isNew.value, // so a record still being read is not created
+  defaults,
+  keepTouched: true, // a refetch keeps what a person changed, and follows the rest
+  refuse: 'moved', // only what moved, and a required field of a new record
+})
+record.refused.value[field.id] // why, by field
+record.reveal() // a save was tried: show every refusal (`revealed`)
+record.markPristine() // saved: what is entered is what the record holds
+record.reseed() // someone saved first: show what won
+```
+
+`stored` is what the values are measured against — the record as last read,
+or as last saved — and what each field's `held` is.
+
 `useField` is one field's state: its value, whether it is empty, why the
 crate would refuse it, whether it changed, the options a person may choose
 (an archived one only to the record that holds it) and what a cell says.
@@ -120,7 +142,29 @@ whatever the theme. `useSignaturePad` is its logic, for a pad of your own.
 The package's own words — why a value is refused, yes and no, a
 definition's problems — are English (`englishMessages`); hand yours, whole
 or in part, with `mergeMessages`. Numbers and dates are said with `Intl`, in
-the locale and time zone you give.
+the locale and time zone you give — or in your own formats, through `say`
+(`SayOptions`, `DynamicField`'s `say`), so a cell says them as the rest of
+your screen does:
+
+```ts
+const { d, n, t } = useI18n()
+const say: Say = {
+  date: (date) => d(calendarDay(date), 'dayMonthYear'), // `YYYY-MM-DD`
+  moment: (moment) => d(new Date(moment), 'dayMonthYearTime'), // RFC 3339
+  number: (value, digits) =>
+    n(value, { key: 'decimal', minimumFractionDigits: digits, maximumFractionDigits: digits }),
+}
+```
+
+A decimal keeps every digit it is written with: past the 15 a JavaScript
+number holds, its own digits are grouped and pointed with the signs `number`
+says `-1234567.5` with. A refusal's bound (`At most 9.`) is said the same
+way.
+
+`fromText` reads what a person typed as a value of a type, as the crate's
+`Value::from_text` reads it; `definitionProblems` finds what the crate's
+`Field::problems` finds. The crate writes its readings and its problems on
+tables of cases, and the package's tests expect them (`src/core/contract/`).
 
 ## License
 

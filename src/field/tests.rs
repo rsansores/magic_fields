@@ -642,3 +642,217 @@ fn an_email_and_a_phone_are_held_to_their_own_length() {
         }
     );
 }
+
+/// The problems of `rules` under the key `key`, as `(setting, problem, max)`.
+fn problems_of(key: &str, rules: Rules) -> Vec<(SettingName, ProblemName, Option<u32>)> {
+    Field::new(Uuid::nil(), key, rules)
+        .problems()
+        .into_iter()
+        .map(|p| (p.setting(), p.problem(), p.max()))
+        .collect()
+}
+
+#[test]
+fn a_key_is_a_lowercase_name() {
+    use ProblemName::*;
+    for (key, found) in [
+        ("plate", vec![]),
+        ("p2_x", vec![]),
+        ("", vec![(SettingName::Key, NoKey, None)]),
+        ("Plate", vec![(SettingName::Key, BadKey, None)]),
+        ("2plate", vec![(SettingName::Key, BadKey, None)]),
+        ("_plate", vec![(SettingName::Key, BadKey, None)]),
+        ("pláte", vec![(SettingName::Key, BadKey, None)]),
+    ] {
+        assert_eq!(problems_of(key, Rules::Boolean), found, "{key:?}");
+    }
+}
+
+#[test]
+fn a_text_s_lengths_are_within_the_most_and_in_order() {
+    use ProblemName::*;
+    use SettingName::*;
+    let text = |min_length, max_length| Rules::Text {
+        min_length,
+        max_length,
+        pattern: None,
+    };
+    assert!(problems_of("k", text(Some(512), Some(512))).is_empty());
+    assert_eq!(
+        problems_of("k", text(Some(513), Some(600))),
+        [
+            (MinLength, TooLong, Some(512)),
+            (MaxLength, TooLong, Some(512))
+        ]
+    );
+    assert_eq!(
+        problems_of("k", text(Some(600), Some(513))),
+        [
+            (MinLength, TooLong, Some(512)),
+            (MaxLength, TooLong, Some(512)),
+            (MinLength, MinAboveMax, None)
+        ]
+    );
+    assert_eq!(
+        problems_of("k", text(Some(4), Some(3))),
+        [(MinLength, MinAboveMax, None)]
+    );
+}
+
+#[test]
+fn a_number_date_and_moment_have_their_least_no_more_than_their_most() {
+    let above = vec![(SettingName::Min, ProblemName::MinAboveMax, None)];
+    for (rules, found) in [
+        (
+            Rules::Integer {
+                min: Some(2),
+                max: Some(1),
+            },
+            above.clone(),
+        ),
+        (
+            Rules::Integer {
+                min: Some(1),
+                max: Some(1),
+            },
+            vec![],
+        ),
+        (
+            Rules::Decimal {
+                min: Some(Decimal::new(1250, 2)),
+                max: Some(Decimal::new(125, 1)),
+                scale: None,
+            },
+            vec![],
+        ),
+        (
+            Rules::Decimal {
+                min: Some(Decimal::new(1251, 2)),
+                max: Some(Decimal::new(125, 1)),
+                scale: None,
+            },
+            above.clone(),
+        ),
+        (
+            Rules::Date {
+                min: Some(date!(2026 - 01 - 02)),
+                max: Some(date!(2026 - 01 - 01)),
+            },
+            above.clone(),
+        ),
+        (
+            Rules::DateTime {
+                min: Some(datetime!(2026-01-01 00:00:00.000_001_9 UTC)),
+                max: Some(datetime!(2026-01-01 00:00:00.000_001 UTC)),
+            },
+            vec![],
+        ),
+        (
+            Rules::DateTime {
+                min: Some(datetime!(2026-01-01 00:00:00 -1)),
+                max: Some(datetime!(2026-01-01 00:00:00 UTC)),
+            },
+            above.clone(),
+        ),
+        (
+            Rules::DateTime {
+                min: Some(datetime!(1969-12-31 23:59:59.999_999_5 UTC)),
+                max: Some(datetime!(1969-12-31 23:59:59.999_999 UTC)),
+            },
+            vec![],
+        ),
+    ] {
+        assert_eq!(problems_of("k", rules.clone()), found, "{rules:?}");
+    }
+}
+
+#[test]
+fn a_choice_offers_an_option_and_none_twice() {
+    use ProblemName::*;
+    use SettingName::*;
+    assert!(problems_of("k", Rules::choice([Choice::new(A), Choice::archived(B)])).is_empty());
+    assert_eq!(
+        problems_of("k", Rules::choice([])),
+        [(Options, NoOptions, None)]
+    );
+    assert_eq!(
+        problems_of("k", Rules::choice([Choice::archived(A)])),
+        [(Options, NoOptions, None)]
+    );
+    assert_eq!(
+        problems_of("k", Rules::choice([Choice::new(A), Choice::archived(A)])),
+        [(Options, RepeatedOption, None)]
+    );
+    assert_eq!(
+        problems_of(
+            "k",
+            Rules::MultiChoice {
+                options: vec![Choice::archived(A), Choice::archived(A)],
+                min: Some(65),
+                max: Some(65),
+            }
+        ),
+        [
+            (Options, NoOptions, None),
+            (Options, RepeatedOption, None),
+            (Min, TooLong, Some(64)),
+            (Max, TooLong, Some(64))
+        ]
+    );
+    assert_eq!(
+        problems_of(
+            "k",
+            Rules::MultiChoice {
+                options: vec![Choice::new(A)],
+                min: Some(3),
+                max: Some(2),
+            }
+        ),
+        [(Min, MinAboveMax, None)]
+    );
+}
+
+#[test]
+fn a_reference_names_its_kind() {
+    use ProblemName::*;
+    use SettingName::*;
+    assert!(problems_of("k", Rules::reference("file")).is_empty());
+    assert!(problems_of("k", Rules::reference("a".repeat(40))).is_empty());
+    for (kind, found) in [
+        ("", vec![(Kind, NoKind, None)]),
+        ("File", vec![(Kind, BadKind, None)]),
+        ("2file", vec![(Kind, BadKind, None)]),
+        (&"a".repeat(41), vec![(Kind, BadKind, None)]),
+    ] {
+        assert_eq!(problems_of("k", Rules::reference(kind)), found, "{kind:?}");
+    }
+    assert_eq!(
+        problems_of(
+            "",
+            Rules::MultiReference {
+                kind: String::new(),
+                min: Some(5),
+                max: Some(65),
+            }
+        ),
+        [
+            (Key, NoKey, None),
+            (Kind, NoKind, None),
+            (Max, TooLong, Some(64))
+        ]
+    );
+    assert!(problems_of("k", Rules::multi_reference("file", 64)).is_empty());
+}
+
+#[test]
+fn the_types_with_no_setting_have_no_problem() {
+    for rules in [
+        Rules::Boolean,
+        Rules::Email,
+        Rules::Phone,
+        Rules::integer(),
+        Rules::decimal(),
+    ] {
+        assert!(problems_of("k", rules).is_empty());
+    }
+}

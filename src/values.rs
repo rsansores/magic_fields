@@ -248,6 +248,69 @@ impl Values {
         Ok(records)
     }
 
+    /// Whether the record `owner` holds a value for the field `field`.
+    ///
+    /// ```no_run
+    /// # async fn run(conn: &mut sqlx::PgConnection, values: magic_fields::Values, truck: uuid::Uuid, plate: uuid::Uuid) -> Result<(), magic_fields::Error> {
+    /// if !values.holds(conn, truck, plate).await? {
+    ///     // Fill it in from elsewhere.
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn holds(
+        &self,
+        conn: &mut PgConnection,
+        owner: Uuid,
+        field: Uuid,
+    ) -> Result<bool, Error> {
+        Ok(sqlx::query_scalar(&format!(
+            "SELECT EXISTS (SELECT 1 FROM {} WHERE owner_id = $1 AND field_id = $2)",
+            self.quoted
+        ))
+        .bind(owner)
+        .bind(field)
+        .fetch_one(conn)
+        .await?)
+    }
+
+    /// How many records hold each option of the field `field` — a choice or
+    /// a multiple choice — by the option's id, in one statement: what
+    /// archiving an option takes from, or what an editor of definitions
+    /// shows beside it. An option no record holds is not in the map; a field
+    /// of another type holds none.
+    ///
+    /// It counts the records the connection reads: the application's row
+    /// security applies, as it does to [`read`](Self::read).
+    ///
+    /// ```no_run
+    /// # async fn run(conn: &mut sqlx::PgConnection, values: magic_fields::Values, size: uuid::Uuid, large: uuid::Uuid) -> Result<(), magic_fields::Error> {
+    /// let counts = values.count_choices(conn, size).await?;
+    /// let held_by = counts.get(&large).copied().unwrap_or(0);
+    /// # let _ = held_by;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn count_choices(
+        &self,
+        conn: &mut PgConnection,
+        field: Uuid,
+    ) -> Result<HashMap<Uuid, u64>, Error> {
+        let rows: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
+            "SELECT value_option_id, count(*) FROM {} \
+             WHERE field_id = $1 AND value_option_id IS NOT NULL \
+             GROUP BY value_option_id",
+            self.quoted
+        ))
+        .bind(field)
+        .fetch_all(conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(option, count)| (option, u64::try_from(count).unwrap_or(0)))
+            .collect())
+    }
+
     /// Writes the values of one record: each field to its value, or to none.
     ///
     /// The fields are read through `definitions`, every value is checked

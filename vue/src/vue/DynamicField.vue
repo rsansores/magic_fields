@@ -6,7 +6,7 @@
 import { computed, inject } from 'vue'
 import type { Field, FieldValue } from '../core/contract/types.js'
 import type { Messages } from '../core/messages.js'
-import type { Labels } from '../core/values.js'
+import type { Labels, Say } from '../core/values.js'
 import { FIELD_COMPONENTS, type FieldMode } from './registry.js'
 import { useField } from './useField.js'
 
@@ -24,6 +24,8 @@ const props = withDefaults(
     locale?: string
     timeZone?: string
     messages?: Messages
+    /** The host's formats for a date, a moment and a number (`Say`). */
+    say?: Say
   }>(),
   {
     mode: 'edit',
@@ -33,6 +35,7 @@ const props = withDefaults(
     locale: undefined,
     timeZone: undefined,
     messages: undefined,
+    say: undefined,
   },
 )
 
@@ -59,6 +62,9 @@ const state = useField(() => props.field, model, {
   },
   get messages() {
     return props.messages
+  },
+  get say() {
+    return props.say
   },
 })
 </script>

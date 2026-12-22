@@ -3,6 +3,7 @@ pub mod magic_fields
 pub magic_fields::Comparison::AtLeast(magic_fields::Value)
 pub magic_fields::Comparison::AtMost(magic_fields::Value)
 pub magic_fields::Comparison::Between(magic_fields::Value, magic_fields::Value)
+pub magic_fields::Comparison::Contains(alloc::string::String)
 pub magic_fields::Comparison::Equals(magic_fields::Value)
 pub magic_fields::Comparison::Greater(magic_fields::Value)
 pub magic_fields::Comparison::Less(magic_fields::Value)
@@ -115,6 +116,35 @@ impl core::marker::Unpin for magic_fields::PatternError
 impl core::marker::UnsafeUnpin for magic_fields::PatternError
 impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::PatternError
 impl core::panic::unwind_safe::UnwindSafe for magic_fields::PatternError
+#[non_exhaustive] pub enum magic_fields::ProblemName
+pub magic_fields::ProblemName::BadKey
+pub magic_fields::ProblemName::BadKind
+pub magic_fields::ProblemName::MinAboveMax
+pub magic_fields::ProblemName::NoKey
+pub magic_fields::ProblemName::NoKind
+pub magic_fields::ProblemName::NoOptions
+pub magic_fields::ProblemName::RepeatedOption
+pub magic_fields::ProblemName::TooLong
+impl core::clone::Clone for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::ProblemName
+impl core::cmp::PartialEq for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for magic_fields::ProblemName
+impl core::marker::StructuralPartialEq for magic_fields::ProblemName
+impl serde_core::ser::Serialize for magic_fields::ProblemName
+pub fn magic_fields::ProblemName::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl core::marker::Freeze for magic_fields::ProblemName
+impl core::marker::Send for magic_fields::ProblemName
+impl core::marker::Sync for magic_fields::ProblemName
+impl core::marker::Unpin for magic_fields::ProblemName
+impl core::marker::UnsafeUnpin for magic_fields::ProblemName
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::ProblemName
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::ProblemName
 #[non_exhaustive] pub enum magic_fields::Rule
 pub magic_fields::Rule::ArchivedChoice
 pub magic_fields::Rule::ArchivedChoice::id: uuid::Uuid
@@ -230,6 +260,11 @@ pub fn magic_fields::Rules::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::f
 impl core::marker::StructuralPartialEq for magic_fields::Rules
 impl serde_core::ser::Serialize for magic_fields::Rules
 pub fn magic_fields::Rules::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::PartialSchema for magic_fields::Rules
+pub fn magic_fields::Rules::schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl utoipa::ToSchema for magic_fields::Rules
+pub fn magic_fields::Rules::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Rules::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
 impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Rules
 pub fn magic_fields::Rules::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Rules
@@ -239,6 +274,34 @@ impl core::marker::Unpin for magic_fields::Rules
 impl core::marker::UnsafeUnpin for magic_fields::Rules
 impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Rules
 impl core::panic::unwind_safe::UnwindSafe for magic_fields::Rules
+#[non_exhaustive] pub enum magic_fields::SettingName
+pub magic_fields::SettingName::Key
+pub magic_fields::SettingName::Kind
+pub magic_fields::SettingName::Max
+pub magic_fields::SettingName::MaxLength
+pub magic_fields::SettingName::Min
+pub magic_fields::SettingName::MinLength
+pub magic_fields::SettingName::Options
+impl core::clone::Clone for magic_fields::SettingName
+pub fn magic_fields::SettingName::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::SettingName
+impl core::cmp::PartialEq for magic_fields::SettingName
+pub fn magic_fields::SettingName::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::SettingName
+pub fn magic_fields::SettingName::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for magic_fields::SettingName
+pub fn magic_fields::SettingName::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for magic_fields::SettingName
+impl core::marker::StructuralPartialEq for magic_fields::SettingName
+impl serde_core::ser::Serialize for magic_fields::SettingName
+pub fn magic_fields::SettingName::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl core::marker::Freeze for magic_fields::SettingName
+impl core::marker::Send for magic_fields::SettingName
+impl core::marker::Sync for magic_fields::SettingName
+impl core::marker::Unpin for magic_fields::SettingName
+impl core::marker::UnsafeUnpin for magic_fields::SettingName
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::SettingName
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::SettingName
 #[non_exhaustive] pub enum magic_fields::Value
 pub magic_fields::Value::Boolean(bool)
 pub magic_fields::Value::Choice(uuid::Uuid)
@@ -254,6 +317,8 @@ pub magic_fields::Value::Reference(magic_fields::Reference)
 pub magic_fields::Value::Text(alloc::string::String)
 impl magic_fields::Value
 pub fn magic_fields::Value::field_type(&self) -> magic_fields::FieldType
+impl magic_fields::Value
+pub fn magic_fields::Value::from_text(magic_fields::FieldType, &str) -> core::result::Result<core::option::Option<Self>, magic_fields::Unreadable>
 impl core::clone::Clone for magic_fields::Value
 pub fn magic_fields::Value::clone(&self) -> Self
 impl core::cmp::PartialEq for magic_fields::Value
@@ -296,6 +361,11 @@ impl core::marker::Copy for magic_fields::Choice
 impl core::marker::StructuralPartialEq for magic_fields::Choice
 impl serde_core::ser::Serialize for magic_fields::Choice
 pub fn magic_fields::Choice::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::ToSchema for magic_fields::Choice
+pub fn magic_fields::Choice::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Choice::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
+impl utoipa::__dev::ComposeSchema for magic_fields::Choice
+pub fn magic_fields::Choice::compose(alloc::vec::Vec<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>>) -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
 impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Choice
 pub fn magic_fields::Choice::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Choice
@@ -305,6 +375,31 @@ impl core::marker::Unpin for magic_fields::Choice
 impl core::marker::UnsafeUnpin for magic_fields::Choice
 impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Choice
 impl core::panic::unwind_safe::UnwindSafe for magic_fields::Choice
+pub struct magic_fields::DefinitionProblem
+impl magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::max(&self) -> core::option::Option<u32>
+pub fn magic_fields::DefinitionProblem::problem(&self) -> magic_fields::ProblemName
+pub fn magic_fields::DefinitionProblem::setting(&self) -> magic_fields::SettingName
+impl core::clone::Clone for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::DefinitionProblem
+impl core::cmp::PartialEq for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::eq(&self, &Self) -> bool
+impl core::fmt::Debug for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for magic_fields::DefinitionProblem
+impl core::marker::StructuralPartialEq for magic_fields::DefinitionProblem
+impl serde_core::ser::Serialize for magic_fields::DefinitionProblem
+pub fn magic_fields::DefinitionProblem::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl core::marker::Freeze for magic_fields::DefinitionProblem
+impl core::marker::Send for magic_fields::DefinitionProblem
+impl core::marker::Sync for magic_fields::DefinitionProblem
+impl core::marker::Unpin for magic_fields::DefinitionProblem
+impl core::marker::UnsafeUnpin for magic_fields::DefinitionProblem
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::DefinitionProblem
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::DefinitionProblem
 pub struct magic_fields::Field
 impl magic_fields::Field
 pub fn magic_fields::Field::field_type(&self) -> magic_fields::FieldType
@@ -312,6 +407,7 @@ pub fn magic_fields::Field::id(&self) -> uuid::Uuid
 pub fn magic_fields::Field::is_required(&self) -> bool
 pub fn magic_fields::Field::key(&self) -> &str
 pub fn magic_fields::Field::new(uuid::Uuid, impl core::convert::Into<alloc::string::String>, magic_fields::Rules) -> Self
+pub fn magic_fields::Field::problems(&self) -> alloc::vec::Vec<magic_fields::DefinitionProblem>
 pub fn magic_fields::Field::required(self, bool) -> Self
 pub fn magic_fields::Field::rules(&self) -> &magic_fields::Rules
 pub fn magic_fields::Field::validate(&self, core::option::Option<&magic_fields::Value>, core::option::Option<&magic_fields::Value>) -> core::result::Result<(), magic_fields::Refused>
@@ -324,6 +420,11 @@ pub fn magic_fields::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::f
 impl core::marker::StructuralPartialEq for magic_fields::Field
 impl serde_core::ser::Serialize for magic_fields::Field
 pub fn magic_fields::Field::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl utoipa::PartialSchema for magic_fields::Field
+pub fn magic_fields::Field::schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>
+impl utoipa::ToSchema for magic_fields::Field
+pub fn magic_fields::Field::name() -> alloc::borrow::Cow<'static, str>
+pub fn magic_fields::Field::schemas(&mut alloc::vec::Vec<(alloc::string::String, utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>)>)
 impl<'de> serde_core::de::Deserialize<'de> for magic_fields::Field
 pub fn magic_fields::Field::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for magic_fields::Field
@@ -420,6 +521,28 @@ impl core::marker::Unpin for magic_fields::Refused
 impl core::marker::UnsafeUnpin for magic_fields::Refused
 impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Refused
 impl core::panic::unwind_safe::UnwindSafe for magic_fields::Refused
+pub struct magic_fields::Unreadable
+impl magic_fields::Unreadable
+pub fn magic_fields::Unreadable::field_type(&self) -> magic_fields::FieldType
+impl core::clone::Clone for magic_fields::Unreadable
+pub fn magic_fields::Unreadable::clone(&self) -> Self
+impl core::cmp::Eq for magic_fields::Unreadable
+impl core::cmp::PartialEq for magic_fields::Unreadable
+pub fn magic_fields::Unreadable::eq(&self, &Self) -> bool
+impl core::error::Error for magic_fields::Unreadable
+impl core::fmt::Debug for magic_fields::Unreadable
+pub fn magic_fields::Unreadable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for magic_fields::Unreadable
+pub fn magic_fields::Unreadable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for magic_fields::Unreadable
+impl core::marker::StructuralPartialEq for magic_fields::Unreadable
+impl core::marker::Freeze for magic_fields::Unreadable
+impl core::marker::Send for magic_fields::Unreadable
+impl core::marker::Sync for magic_fields::Unreadable
+impl core::marker::Unpin for magic_fields::Unreadable
+impl core::marker::UnsafeUnpin for magic_fields::Unreadable
+impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Unreadable
+impl core::panic::unwind_safe::UnwindSafe for magic_fields::Unreadable
 pub struct magic_fields::Unsupported
 impl magic_fields::Unsupported
 pub fn magic_fields::Unsupported::field(&self) -> &str
@@ -443,6 +566,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for magic_fields::Unsupported
 impl core::panic::unwind_safe::UnwindSafe for magic_fields::Unsupported
 pub struct magic_fields::Values
 impl magic_fields::Values
+pub async fn magic_fields::Values::count_choices(&self, &mut sqlx_postgres::connection::PgConnection, uuid::Uuid) -> core::result::Result<std::collections::hash::map::HashMap<uuid::Uuid, u64>, magic_fields::Error>
+pub async fn magic_fields::Values::holds(&self, &mut sqlx_postgres::connection::PgConnection, uuid::Uuid, uuid::Uuid) -> core::result::Result<bool, magic_fields::Error>
 pub fn magic_fields::Values::key(self, &str) -> Self
 pub fn magic_fields::Values::leading<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> Self
 pub fn magic_fields::Values::new(&str, &str) -> Self
@@ -454,6 +579,7 @@ pub async fn magic_fields::Values::write(&self, &mut sqlx_postgres::connection::
 impl magic_fields::Values
 pub fn magic_fields::Values::push_filter(&self, &mut sqlx_core::query_builder::QueryBuilder<'_, sqlx_postgres::database::Postgres>, &str, &magic_fields::Field, &magic_fields::Comparison) -> core::result::Result<(), magic_fields::Unsupported>
 pub fn magic_fields::Values::push_sort_join(&self, &mut sqlx_core::query_builder::QueryBuilder<'_, sqlx_postgres::database::Postgres>, &str, &magic_fields::Field, &str) -> core::result::Result<alloc::string::String, magic_fields::Unsupported>
+pub fn magic_fields::Values::push_text(&self, &mut sqlx_core::query_builder::QueryBuilder<'_, sqlx_postgres::database::Postgres>, &str, &magic_fields::Field) -> core::result::Result<(), magic_fields::Unsupported>
 impl core::clone::Clone for magic_fields::Values
 pub fn magic_fields::Values::clone(&self) -> Self
 impl core::fmt::Debug for magic_fields::Values
