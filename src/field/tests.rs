@@ -146,7 +146,25 @@ fn a_pattern_is_bounded() {
         Pattern::new("(").unwrap_err(),
         PatternError::Syntax(_)
     ));
+    assert!(serde_json::from_str::<Pattern>(r#""a\u0000""#).is_err());
     assert_eq!(Pattern::new("a+").unwrap(), Pattern::new("a+").unwrap());
+}
+
+/// The most options are no problem; more are one, and the field reads from
+/// its JSON and takes their values as before.
+#[test]
+fn a_field_of_more_options_than_the_most_is_read_and_checks_its_values() {
+    let offering = |n: usize| {
+        let options = (1..=n as u128).map(|id| Choice::new(Uuid::from_u128(id)));
+        Field::new(Uuid::nil(), "town", Rules::choice(options))
+    };
+    assert!(offering(MAX_OPTIONS).problems().is_empty());
+    let over = offering(MAX_OPTIONS + 1);
+    assert_eq!(over.problems().len(), 1);
+    let read: Field = serde_json::from_value(serde_json::to_value(&over).unwrap()).unwrap();
+    assert_eq!(read, over);
+    let last = Value::Choice(Uuid::from_u128(MAX_OPTIONS as u128 + 1));
+    assert_eq!(read.validate(Some(&last), None), Ok(()));
 }
 
 #[test]

@@ -54,12 +54,13 @@ function unicodeClasses(source: string): string | null {
   return out
 }
 
-/** `source` compiled as a Unicode `RegExp` read as the crate reads it, or `null` when JavaScript cannot read it so or it is too long. */
+/** `source` compiled as a Unicode `RegExp` read as the crate reads it, or `null` when JavaScript cannot read it so, it is too long or it holds U+0000. */
 export function compilePattern(source: string): RegExp | null {
   let regex = compiled.get(source)
   if (regex === undefined) {
     regex = null
-    const unicode = [...source].length <= MAX_PATTERN ? unicodeClasses(source) : null
+    const held = [...source].length <= MAX_PATTERN && !source.includes('\0')
+    const unicode = held ? unicodeClasses(source) : null
     if (unicode != null)
       try {
         regex = new RegExp(unicode, 'u')

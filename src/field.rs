@@ -25,6 +25,19 @@ use crate::{Refused, Rule, Value};
 /// assert_eq!(long.problems()[0].problem(), ProblemName::TooLong);
 /// ```
 pub const MAX_KEY: usize = 255;
+/// The most options a choice or a multiple choice may offer, archived ones
+/// included; more are a definition's problem ([`Field::problems`]), and a
+/// field that has them is read and checks its values all the same.
+///
+/// ```
+/// use magic_fields::{Choice, Field, ProblemName, Rules, MAX_OPTIONS};
+/// use uuid::Uuid;
+///
+/// let offered = (0..=MAX_OPTIONS as u128).map(|n| Choice::new(Uuid::from_u128(n)));
+/// let long = Field::new(Uuid::nil(), "town", Rules::choice(offered));
+/// assert_eq!(long.problems()[0].problem(), ProblemName::TooLong);
+/// ```
+pub const MAX_OPTIONS: usize = 1000;
 /// The most characters a pattern's source may have.
 ///
 /// ```
@@ -145,7 +158,8 @@ impl Field {
 
     /// What the definition lacks or contradicts, in the order the Vue
     /// package's `definitionProblems` says them: a key, its bounds in order
-    /// and within what the crate holds, an option offered and none twice, a
+    /// and within what the crate holds, an option offered and none twice (not
+    /// looked for among more than [`MAX_OPTIONS`](crate::MAX_OPTIONS)), a
     /// kind. The crate takes a field with any of these and checks values
     /// against it as it is — a text whose least is more than its most takes
     /// no value — so an application checks them before it saves a
@@ -672,7 +686,8 @@ impl Choice {
 
 /// A text field's pattern, compiled once, of at most
 /// [`MAX_PATTERN`](crate::MAX_PATTERN) characters and
-/// [`PATTERN_SIZE_LIMIT`](crate::PATTERN_SIZE_LIMIT) bytes compiled.
+/// [`PATTERN_SIZE_LIMIT`](crate::PATTERN_SIZE_LIMIT) bytes compiled, with no
+/// U+0000, which PostgreSQL keeps in no text.
 ///
 /// A pattern is the input of a person using the application, so its size
 /// is bounded; matching is linear in the text (the
@@ -708,6 +723,11 @@ impl Pattern {
     pub fn new(source: &str) -> Result<Self, PatternError> {
         if source.chars().count() > MAX_PATTERN {
             return Err(PatternError::TooLong);
+        }
+        if source.contains('\0') {
+            return Err(PatternError::Syntax(
+                "it holds U+0000, which PostgreSQL keeps in no text".into(),
+            ));
         }
         regex::RegexBuilder::new(source)
             .size_limit(PATTERN_SIZE_LIMIT)
@@ -758,6 +778,7 @@ impl PartialEq for Pattern {
 /// use magic_fields::{Pattern, PatternError};
 ///
 /// assert!(matches!(Pattern::new("[a-"), Err(PatternError::Syntax(_))));
+/// assert!(matches!(Pattern::new("a\0"), Err(PatternError::Syntax(_))));
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -769,7 +790,8 @@ pub enum PatternError {
     /// [`PATTERN_SIZE_LIMIT`](crate::PATTERN_SIZE_LIMIT) bytes.
     #[error("the pattern is too large once compiled")]
     TooBig,
-    /// It is no regular expression; the text says where and why.
+    /// It is no regular expression, or holds U+0000; the text says where and
+    /// why.
     #[error("not a pattern: {0}")]
     Syntax(String),
 }
@@ -801,7 +823,7 @@ pub struct DefinitionProblem {
     /// The most the setting may be, for a setting that is too much
     /// (`too_long`): one of the crate's limits.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "utoipa", schema(nullable = false, maximum = 512))]
+    #[cfg_attr(feature = "utoipa", schema(nullable = false, maximum = 1000))]
     // the largest limit: a test holds it
     max: Option<u32>,
 }
@@ -913,7 +935,12 @@ impl Problems {
         self.in_order(SettingName::Min, min, max);
     }
 
+    /// Over the most there may be, and then no further: each is looked for
+    /// among all those before it.
     fn options(&mut self, options: &[Choice]) {
+        if options.len() > MAX_OPTIONS {
+            return self.too_long(SettingName::Options, MAX_OPTIONS);
+        }
         if options.iter().all(|o| o.archived) {
             self.add(SettingName::Options, ProblemName::NoOptions);
         }

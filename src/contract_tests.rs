@@ -10,7 +10,7 @@ use time::macros::{date, datetime};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::field::{MAX_KEY, MAX_PATTERN, PATTERN_SIZE_LIMIT};
+use crate::field::{MAX_KEY, MAX_OPTIONS, MAX_PATTERN, PATTERN_SIZE_LIMIT};
 use crate::value::{
     MAX_CHOICES, MAX_DATE, MAX_DATETIME, MAX_DECIMAL_TEXT, MAX_EMAIL, MAX_INTEGER, MAX_KIND,
     MAX_PHONE, MAX_REFERENCES, MAX_TEXT, MIN_DATE, MIN_DATETIME,
@@ -913,6 +913,7 @@ fn the_json_the_package_reads_is_the_contract() {
             "MAX_REFERENCES": MAX_REFERENCES,
             "MAX_KIND": MAX_KIND,
             "MAX_KEY": MAX_KEY,
+            "MAX_OPTIONS": MAX_OPTIONS,
             "MAX_PATTERN": MAX_PATTERN,
             "PATTERN_SIZE_LIMIT": PATTERN_SIZE_LIMIT,
             "MIN_DATE": Value::Date(MIN_DATE),
@@ -1131,6 +1132,7 @@ fn the_package_finds_the_problems_the_crate_finds() {
         pattern: Some(Pattern::new("^[A-Z]+$").unwrap()),
     };
     let multi = |options: Vec<Choice>, min, max| Rules::MultiChoice { options, min, max };
+    let offered = |n: usize| (1..=n as u128).map(|id| Choice::new(Uuid::from_u128(id)));
     let photos = |kind: &str, min, max| Rules::MultiReference {
         kind: kind.into(),
         min,
@@ -1227,6 +1229,17 @@ fn the_package_finds_the_problems_the_crate_finds() {
         (
             "a choice with an option twice",
             field("size", Rules::choice([Choice::new(A), Choice::new(A)])),
+        ),
+        (
+            "a multiple choice of too many options, one twice, and its bounds past theirs",
+            field(
+                "tags",
+                multi(
+                    offered(MAX_OPTIONS).chain(offered(1)).collect(),
+                    Some(70),
+                    Some(65),
+                ),
+            ),
         ),
         (
             "a multiple choice past the most",

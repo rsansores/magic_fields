@@ -403,6 +403,9 @@ fn every_bound_of_the_rules_is_bounded() {
                     property["maximum"].is_number() && property["minimum"].is_number(),
                     "{tag}.{name}"
                 ),
+                Some("array") => {
+                    assert!(property["maxItems"].is_u64(), "{tag}.{name}: {property}");
+                }
                 _ => {}
             }
         }
@@ -425,11 +428,18 @@ fn a_key_is_bounded_by_max_key_everywhere() {
 /// published bounded by the largest.
 #[test]
 fn a_problem_s_max_is_bounded_by_the_largest_limit() {
-    use crate::{MAX_CHOICES, MAX_KEY, MAX_KIND, MAX_REFERENCES, MAX_TEXT};
-    let largest = [MAX_TEXT, MAX_KEY, MAX_CHOICES, MAX_REFERENCES, MAX_KIND]
-        .into_iter()
-        .max()
-        .unwrap();
+    use crate::{MAX_CHOICES, MAX_KEY, MAX_KIND, MAX_OPTIONS, MAX_REFERENCES, MAX_TEXT};
+    let largest = [
+        MAX_TEXT,
+        MAX_KEY,
+        MAX_OPTIONS,
+        MAX_CHOICES,
+        MAX_REFERENCES,
+        MAX_KIND,
+    ]
+    .into_iter()
+    .max()
+    .unwrap();
     let max = &schemas()["schemas"]["FieldDefinitionProblem"]["properties"]["max"];
     assert_eq!(max["maximum"], largest, "{max}");
 }
