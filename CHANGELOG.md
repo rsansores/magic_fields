@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4 — unreleased
+
+A value that stays in a field of several keeps its row, so that an audit of the table of values tells what a person did. No public item changes, nor any JSON, nor what `magic_fields_create_values` creates; a record reads back as it did, and a table created by an older version needs nothing.
+
+- **`Values::write`** wrote a multiple choice and several references place by place: with the first of five photos taken away, it wrote four rows over and deleted the last, which an audit trigger tells as four photos replaced. Now it deletes the rows of the values gone, each row whose place moved changes its `ordinal` alone (a statement each, so that no two rows hold one place on the way), and only the new values are inserted. The places are still 0 to n-1, and the same values again write no row.
+- Written place by place, as before: values put in another order, a field whose rows hold another type than its definition's, a field of one value, a field another transaction wrote meanwhile, and every field at an isolation level above `READ COMMITTED`, PostgreSQL's default.
+- A write of a field of several values first reads its rows `FOR UPDATE`, in the order of the changes, and counts them: two statements more, or one when the field holds nothing. An application whose transactions write several fields keeps to one order among them, the fields of several values first. A field that held values, cleared while another write added one, could keep it; now it is left empty.
+- Above `READ COMMITTED`, the second of two writes of one field fails to serialize, as before. An application that writes at both levels: a value added at `READ COMMITTED` no longer writes the others over, so a write above it, begun earlier, no longer fails and may leave that value beside its own.
+- For an application with triggers of its own on the table: a value replaced by another is now a `DELETE` and an `INSERT` where it was an `UPDATE`, and an `UPDATE` may change `ordinal` and nothing else, which an audit may leave out of what it counts as an edit. The `INSERT` locks the record `FOR KEY SHARE`, as adding a value always did: an application that locks the record itself locks it before it writes the values. A role granted `UPDATE` column by column needs `ordinal` among them.
+
 ## 0.1.3 — 2026-12-22
 
 What an application wiring the crate and the package would otherwise write itself: a field published in its OpenAPI document, a text read and a definition judged on the server as the browser does, a form that keeps an edit through a refetch, a cell in the host's own formats. It only adds: no JSON a value, a definition or a refusal of 0.1.2 reads or writes changes, nor what `magic_fields_create_values` creates; a caller of 0.1.2 compiles and behaves as before, but for one thing: the package's `definitionProblems` now reports a key longer than `MAX_KEY` (255) as `too_long`.

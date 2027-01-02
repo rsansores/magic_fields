@@ -321,7 +321,20 @@ impl Values {
     /// that is not there) leaves the caller's transaction as it was. The
     /// values are upserted in one statement, a multiple choice a row per
     /// option and several references a row per row referenced, and what
-    /// they no longer hold deleted in another.
+    /// they no longer hold deleted.
+    ///
+    /// A value that stays in a field of several keeps its row: the rows of
+    /// the values gone are deleted, a row whose place moved changes its
+    /// `ordinal` alone, and only the new values are inserted; the same
+    /// values again write nothing. Values put in another order are written
+    /// over, place by place.
+    ///
+    /// They are written place by place too when another transaction wrote the
+    /// field meanwhile, and at an isolation level above `READ COMMITTED`,
+    /// PostgreSQL's default. The rows of such fields are locked before
+    /// anything is written, in the order of `changes`. A write at a higher
+    /// level does not see a value that one at `READ COMMITTED` added since its
+    /// own transaction began, and may leave it there.
     ///
     /// Only the fields in `changes` are checked, `required` too: a field
     /// left out keeps what the record holds, or stays without a value. An
@@ -411,22 +424,72 @@ impl Values {
         }
     }
 
-    /// Upserts the values of `cells` and deletes what their fields no
-    /// longer hold: two statements, whatever the number of fields.
+    /// Writes `cells`: a field of several values by what changed ([`Edit`]),
+    /// any other by place, its rows upserted and those past its last deleted.
+    ///
+    /// The order is what keeps a place free for who takes it: the values
+    /// gone, the rows that move, the values that are new. The rows past the
+    /// last are deleted after the upsert, which waits for another writer of
+    /// the field, so that the rows of that writer are seen.
     async fn put(
         &self,
         conn: &mut PgConnection,
         owner: Uuid,
         cells: &[(&Field, Vec<Cell>)],
     ) -> Result<(), Error> {
+        let held = self.lock(conn, owner, cells).await?;
         let rows = cells.iter().map(|(_, c)| c.len()).sum::<usize>();
-        if rows > 0 {
-            let mut columns = Columns::new(rows, self.references.len());
-            for (field, cells) in cells {
-                for (ordinal, cell) in cells.iter().enumerate() {
-                    columns.push(field.id(), ordinal as i16, cell);
+        let mut columns = Columns::new(rows, self.references.len());
+        let (mut gone, mut moved, mut past) = (Vec::new(), Vec::new(), Vec::new());
+        for (field, cells) in cells {
+            let id = field.id();
+            match held.get(&id).and_then(|held| Edit::of(held, cells)) {
+                Some(edit) => {
+                    gone.extend(edit.gone.into_iter().map(|at| (id, at)));
+                    moved.extend(edit.moved.into_iter().map(|(from, to)| (id, from, to)));
+                    for at in edit.new {
+                        columns.push(id, at, &cells[at as usize]);
+                    }
+                }
+                None => {
+                    for (at, cell) in cells.iter().enumerate() {
+                        columns.push(id, at as i16, cell);
+                    }
+                    past.push((id, cells.len() as i16));
                 }
             }
+        }
+
+        // The upsert says when the record is not there; when every value
+        // stays or goes there is none, and it is asked for.
+        if rows > 0 && columns.fields.is_empty() {
+            let there: bool = sqlx::query_scalar(&format!(
+                "SELECT EXISTS (SELECT 1 FROM {} WHERE {} = $1)",
+                self.owner, self.key
+            ))
+            .bind(owner)
+            .fetch_one(&mut *conn)
+            .await?;
+            if !there {
+                return Err(Error::OwnerNotFound(owner));
+            }
+        }
+
+        self.delete(conn, owner, "=", gone).await?;
+        let sql = format!(
+            "UPDATE {} SET ordinal = $4 WHERE owner_id = $1 AND field_id = $2 AND ordinal = $3",
+            self.quoted
+        );
+        for (field, from, to) in moved {
+            sqlx::query(&sql)
+                .bind(owner)
+                .bind(field)
+                .bind(from)
+                .bind(to)
+                .execute(&mut *conn)
+                .await?;
+        }
+        if !columns.fields.is_empty() {
             let sql = self.upsert();
             let mut insert = sqlx::query(&sql)
                 .bind(owner)
@@ -445,21 +508,114 @@ impl Values {
                 return Err(Error::OwnerNotFound(owner));
             }
         }
-        let (fields, counts): (Vec<Uuid>, Vec<i16>) = cells
-            .iter()
-            .map(|(field, cells)| (field.id(), cells.len() as i16))
-            .unzip();
+        self.delete(conn, owner, ">=", past).await
+    }
+
+    /// Deletes the row of each field at the ordinal beside it (`=`), or its
+    /// rows from that ordinal on (`>=`).
+    async fn delete(
+        &self,
+        conn: &mut PgConnection,
+        owner: Uuid,
+        compared: &str,
+        rows: Vec<(Uuid, i16)>,
+    ) -> Result<(), Error> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let (fields, ordinals): (Vec<Uuid>, Vec<i16>) = rows.into_iter().unzip();
         sqlx::query(&format!(
-            "DELETE FROM {} v USING unnest($2::uuid[], $3::int2[]) AS k(field_id, n) \
-             WHERE v.owner_id = $1 AND v.field_id = k.field_id AND v.ordinal >= k.n",
+            "DELETE FROM {} v USING unnest($2::uuid[], $3::int2[]) AS k(field_id, ordinal) \
+             WHERE v.owner_id = $1 AND v.field_id = k.field_id AND v.ordinal {compared} k.ordinal",
             self.quoted
         ))
         .bind(owner)
         .bind(fields)
-        .bind(counts)
-        .execute(&mut *conn)
+        .bind(ordinals)
+        .execute(conn)
         .await?;
         Ok(())
+    }
+
+    /// The rows the fields of several values among `cells` hold, in their
+    /// order, locked until the transaction ends. A field whose rows cannot all
+    /// be known is left out, and then written by place.
+    ///
+    /// A read that waits for another writer answers with the rows there were
+    /// when it started: one that writer added is not among them. The count, a
+    /// statement later, tells. Above `READ COMMITTED` no statement could, so
+    /// nothing is read there: writing every place over is what makes
+    /// PostgreSQL refuse the second of two such writes.
+    ///
+    /// The fields are locked in the order of the changes, so that one order
+    /// kept by the application is kept here.
+    async fn lock(
+        &self,
+        conn: &mut PgConnection,
+        owner: Uuid,
+        cells: &[(&Field, Vec<Cell>)],
+    ) -> Result<Held, Error> {
+        let several: HashMap<Uuid, &Field> = cells
+            .iter()
+            .map(|(field, _)| (field.id(), *field))
+            .filter(|(_, field)| {
+                matches!(
+                    field.rules(),
+                    Rules::MultiChoice { .. } | Rules::MultiReference { .. }
+                )
+            })
+            .collect();
+        let mut held = Held::new();
+        if several.is_empty() {
+            return Ok(held);
+        }
+        let ids: Vec<Uuid> = cells
+            .iter()
+            .map(|(field, _)| field.id())
+            .filter(|id| several.contains_key(id))
+            .collect();
+        let theirs = format!(
+            "FROM {} WHERE owner_id = $1 AND field_id = ANY($2)",
+            self.quoted
+        );
+        let rows = sqlx::query(&format!(
+            "SELECT field_id, ordinal, {} {theirs} \
+                AND current_setting('transaction_isolation') = 'read committed' \
+              ORDER BY array_position($2, field_id), ordinal FOR UPDATE",
+            self.value_columns(),
+        ))
+        .bind(owner)
+        .bind(&ids)
+        .fetch_all(&mut *conn)
+        .await?;
+        if rows.is_empty() {
+            return Ok(held);
+        }
+        for row in rows {
+            let field = several[&row.try_get::<Uuid, _>(0)?];
+            let cell = match self.decode(&row, field) {
+                Ok(value) => self.cells(field, Some(&value))?.pop(),
+                Err(Error::Stored { .. } | Error::UnknownKind { .. }) => None,
+                Err(e) => return Err(e),
+            };
+            let ordinal: i16 = row.try_get(1)?;
+            held.entry(field.id()).or_default().push((ordinal, cell));
+        }
+        let counts: HashMap<Uuid, i64> = sqlx::query_as(&format!(
+            "SELECT field_id, count(*) {theirs} GROUP BY field_id"
+        ))
+        .bind(owner)
+        .bind(&ids)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect();
+        held.retain(|field, rows| counts.get(field) == Some(&(rows.len() as i64)));
+        // A row that moved while the read waited comes where it was.
+        for rows in held.values_mut() {
+            rows.sort_by_key(|(ordinal, _)| *ordinal);
+        }
+        Ok(held)
     }
 
     /// Every field whose value a foreign key refused, found by writing the
@@ -631,7 +787,7 @@ impl Values {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Cell {
     Text(String),
     Num(Decimal),
@@ -641,6 +797,54 @@ enum Cell {
     Option(Uuid),
     /// The position of its kind among the table's, and the row's key.
     Ref(usize, Uuid),
+}
+
+/// The rows of each field of several values, in their order: the ordinal,
+/// and the value, `None` when it is of another type than the field's.
+type Held = HashMap<Uuid, Vec<(i16, Option<Cell>)>>;
+
+/// What takes the rows a field of several values holds to its new ones,
+/// each value that stays in the row it has.
+struct Edit {
+    /// The ordinals of the values gone.
+    gone: Vec<i16>,
+    /// The ordinal each row that moves leaves and the one it takes, in the
+    /// order they are written: a statement each, for PostgreSQL checks the
+    /// primary key row by row, in an order no single `UPDATE` can say.
+    /// Going down from the first and then up from the last, a row takes a
+    /// place no other holds: the rows that stay keep their order, so the
+    /// only one that could hold it has moved before.
+    moved: Vec<(i16, i16)>,
+    /// The ordinals of the values that are new.
+    new: Vec<i16>,
+}
+
+impl Edit {
+    /// `None` when the values that stay change their order, or a row holds
+    /// another type than its field's: the field is then written by place.
+    fn of(held: &[(i16, Option<Cell>)], cells: &[Cell]) -> Option<Self> {
+        let (mut gone, mut kept) = (Vec::new(), Vec::new());
+        for (from, cell) in held {
+            let cell = cell.as_ref()?;
+            match cells.iter().position(|c| c == cell) {
+                Some(to) => kept.push((*from, to as i16)),
+                None => gone.push(*from),
+            }
+        }
+        if !kept.windows(2).all(|two| two[0].1 < two[1].1) {
+            return None;
+        }
+        let new = (0..cells.len() as i16)
+            .filter(|at| !kept.iter().any(|(_, to)| to == at))
+            .collect();
+        let down = kept.iter().filter(|(from, to)| to < from);
+        let up = kept.iter().rev().filter(|(from, to)| to > from);
+        Some(Self {
+            gone,
+            moved: down.chain(up).copied().collect(),
+            new,
+        })
+    }
 }
 
 /// The rows of a write, a column each, as `unnest` takes them.
