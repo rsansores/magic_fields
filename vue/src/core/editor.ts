@@ -5,7 +5,15 @@
 
 import type { Field, FieldChoice, FieldType, FieldValue } from './contract/types.js'
 import { compareDecimal, isDecimal } from './decimal.js'
-import { MAX_CHOICES, MAX_KEY, MAX_KIND, MAX_PATTERN, MAX_REFERENCES, MAX_TEXT } from './limits.js'
+import {
+  MAX_CHOICES,
+  MAX_KEY,
+  MAX_KIND,
+  MAX_OPTIONS,
+  MAX_PATTERN,
+  MAX_REFERENCES,
+  MAX_TEXT,
+} from './limits.js'
 import { dateKey, readMoment } from './moments.js'
 import { compilePattern } from './pattern.js'
 import { validate } from './validate.js'
@@ -195,7 +203,10 @@ export function definitionProblems(field: Field): DefinitionProblem[] {
         add('min_length', 'min_above_max')
       if (
         field.pattern != null &&
-        (compilePattern(field.pattern) == null || [...field.pattern].length > MAX_PATTERN)
+        (compilePattern(field.pattern) == null ||
+          [...field.pattern].length > MAX_PATTERN ||
+          // PostgreSQL keeps it in no text.
+          field.pattern.includes('\0'))
       )
         add('pattern', 'bad_pattern')
       break
@@ -220,9 +231,12 @@ export function definitionProblems(field: Field): DefinitionProblem[] {
     }
     case 'choice':
     case 'multi_choice': {
-      if (!field.options.some((o) => !o.archived)) add('options', 'no_options')
-      if (new Set(field.options.map((o) => o.id)).size !== field.options.length)
-        add('options', 'repeated_option')
+      if (field.options.length > MAX_OPTIONS) add('options', 'too_long', MAX_OPTIONS)
+      else {
+        if (!field.options.some((o) => !o.archived)) add('options', 'no_options')
+        if (new Set(field.options.map((o) => o.id)).size !== field.options.length)
+          add('options', 'repeated_option')
+      }
       if (field.type === 'multi_choice') countBounds(field, MAX_CHOICES, add)
       break
     }

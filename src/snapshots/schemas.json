@@ -662,6 +662,7 @@
           "items": {
             "$ref": "#/components/schemas/FieldChoice"
           },
+          "maxItems": 500,
           "type": "array"
         },
         "type": {
@@ -832,6 +833,7 @@
           "items": {
             "$ref": "#/components/schemas/FieldChoice"
           },
+          "maxItems": 500,
           "type": "array"
         },
         "type": {

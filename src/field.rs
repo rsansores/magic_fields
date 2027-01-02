@@ -25,6 +25,18 @@ use crate::{Refused, Rule, Value};
 /// assert_eq!(long.problems()[0].problem(), ProblemName::TooLong);
 /// ```
 pub const MAX_KEY: usize = 255;
+/// The most options a choice or a multiple choice may offer, archived ones
+/// included.
+///
+/// ```
+/// use magic_fields::{Choice, Field, ProblemName, Rules, MAX_OPTIONS};
+/// use uuid::Uuid;
+///
+/// let offered = (0..=MAX_OPTIONS as u128).map(|n| Choice::new(Uuid::from_u128(n)));
+/// let long = Field::new(Uuid::nil(), "town", Rules::choice(offered));
+/// assert_eq!(long.problems()[0].problem(), ProblemName::TooLong);
+/// ```
+pub const MAX_OPTIONS: usize = 500;
 /// The most characters a pattern's source may have.
 ///
 /// ```
@@ -709,6 +721,11 @@ impl Pattern {
         if source.chars().count() > MAX_PATTERN {
             return Err(PatternError::TooLong);
         }
+        if source.contains('\0') {
+            return Err(PatternError::Syntax(
+                "it holds U+0000, which PostgreSQL keeps in no text".into(),
+            ));
+        }
         regex::RegexBuilder::new(source)
             .size_limit(PATTERN_SIZE_LIMIT)
             .build()
@@ -758,6 +775,7 @@ impl PartialEq for Pattern {
 /// use magic_fields::{Pattern, PatternError};
 ///
 /// assert!(matches!(Pattern::new("[a-"), Err(PatternError::Syntax(_))));
+/// assert!(matches!(Pattern::new("a\0"), Err(PatternError::Syntax(_))));
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -913,7 +931,12 @@ impl Problems {
         self.in_order(SettingName::Min, min, max);
     }
 
+    /// Over the most there may be, and then no further: each is looked for
+    /// among all those before it.
     fn options(&mut self, options: &[Choice]) {
+        if options.len() > MAX_OPTIONS {
+            return self.too_long(SettingName::Options, MAX_OPTIONS);
+        }
         if options.iter().all(|o| o.archived) {
             self.add(SettingName::Options, ProblemName::NoOptions);
         }

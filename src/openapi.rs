@@ -6,7 +6,7 @@ use utoipa::openapi::schema::{
 use utoipa::openapi::{KnownFormat, Ref, RefOr};
 use utoipa::{PartialSchema, ToSchema};
 
-use crate::field::{MAX_KEY, MAX_PATTERN};
+use crate::field::{MAX_KEY, MAX_OPTIONS, MAX_PATTERN};
 use crate::value::{
     MAX_CHOICES, MAX_EMAIL, MAX_INTEGER, MAX_KIND, MAX_PHONE, MAX_REFERENCES, MAX_TEXT,
 };
@@ -277,6 +277,7 @@ fn kind() -> RefOr<Schema> {
 fn options() -> RefOr<Schema> {
     ArrayBuilder::new()
         .items(Ref::from_schema_name(Choice::name()))
+        .max_items(Some(MAX_OPTIONS))
         .description(Some(
             "The options of the field, archived ones included, in the order the application offers them.",
         ))

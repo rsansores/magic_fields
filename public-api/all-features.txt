@@ -613,6 +613,7 @@ pub const magic_fields::MAX_EMAIL: usize
 pub const magic_fields::MAX_INTEGER: i64
 pub const magic_fields::MAX_KEY: usize
 pub const magic_fields::MAX_KIND: usize
+pub const magic_fields::MAX_OPTIONS: usize
 pub const magic_fields::MAX_PATTERN: usize
 pub const magic_fields::MAX_PHONE: usize
 pub const magic_fields::MAX_REFERENCES: usize
