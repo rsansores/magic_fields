@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.4 — unreleased
+## 0.1.4 — 2027-01-02
 
 A value that stays in a field of several keeps its row, so that an audit of the table of values tells what a person did. No public item changes, nor any JSON, nor what `magic_fields_create_values` creates; a record reads back as it did, and a table created by an older version needs nothing.
 
