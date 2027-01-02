@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.5 — unreleased
+## 0.1.5 — 2027-01-02
 
 Two bounds a definition lacked. No JSON of a value or a refusal changes, nor what `magic_fields_create_values` creates; a caller of 0.1.4 compiles and behaves as before, but for one thing: a definition whose pattern holds U+0000 no longer reads.
 
