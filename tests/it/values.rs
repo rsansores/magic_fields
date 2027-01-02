@@ -1475,7 +1475,7 @@ async fn two_writes_of_a_list_at_once_leave_the_last_whole(pool: PgPool) {
         let (written, ()) = tokio::join!(
             values.write(&mut two, &FlatDefinitions, owner, &changes),
             async {
-                until_waiting(&pool, 1).await;
+                until_waiting(&pool).await;
                 one.commit().await.unwrap();
             }
         );
@@ -1488,7 +1488,7 @@ async fn two_writes_of_a_list_at_once_leave_the_last_whole(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_list_cleared_and_written_while_another_write_ends_is_one_of_them(pool: PgPool) {
+async fn a_list_written_since_a_repeatable_read_began_is_a_serialization_failure(pool: PgPool) {
     common::flat(&pool).await;
     let t = common::tenant(&pool).await;
     let tags = flat_field(
@@ -1500,35 +1500,59 @@ async fn a_list_cleared_and_written_while_another_write_ends_is_one_of_them(pool
         },
     )
     .await;
-    let mut options = Vec::new();
-    for _ in 0..7 {
-        options.push(flat_option(&pool, t.id, tags, false).await);
-    }
-    let list = |ids: &[Uuid]| Some(Value::MultiChoice(ids.to_vec()));
-    write_one(&pool, t.id, t.equipment, tags, list(&options[..2])).await;
-
-    let mut first = as_tenant(&pool, t.id).await;
-    flat_values()
-        .write(
-            &mut first,
-            &FlatDefinitions,
-            t.equipment,
-            &[(tags, list(&options[2..4]))],
-        )
-        .await
-        .unwrap();
-    tokio::join!(
-        write_one(&pool, t.id, t.equipment, tags, None),
-        write_one(&pool, t.id, t.equipment, tags, list(&options[4..])),
-        async {
-            until_waiting(&pool, 2).await;
-            first.commit().await.unwrap();
-        }
+    let option = || flat_option(&pool, t.id, tags, false);
+    let (a, b, c, d) = (
+        option().await,
+        option().await,
+        option().await,
+        option().await,
     );
-
-    let held = list_of(&pool, t.equipment).await;
-    let written: Vec<(Uuid, i16)> = options[4..].iter().copied().zip(0..).collect();
-    assert!(held.is_empty() || held == written, "{held:?}");
+    let list = |ids: &[Uuid]| Some(Value::MultiChoice(ids.to_vec()));
+    let values = flat_values();
+    let repeatable = || async {
+        let mut tx = pool.begin().await.unwrap();
+        for sql in [
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+            &format!("SET LOCAL host.tenant = '{}'", t.id),
+            "SET LOCAL ROLE magic_fields_host",
+            // The snapshot is taken.
+            "SELECT 1",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        }
+        tx
+    };
+    // One more row than the second saw, at a place past its last and at one
+    // it moves a row to.
+    for second in [&[d][..], &[d, a, b]] {
+        write_one(&pool, t.id, t.equipment, tags, list(&[a, b])).await;
+        let mut one = repeatable().await;
+        let mut two = repeatable().await;
+        values
+            .write(
+                &mut one,
+                &FlatDefinitions,
+                t.equipment,
+                &[(tags, list(&[a, b, c]))],
+            )
+            .await
+            .unwrap();
+        one.commit().await.unwrap();
+        let e = values
+            .write(
+                &mut two,
+                &FlatDefinitions,
+                t.equipment,
+                &[(tags, list(second))],
+            )
+            .await
+            .unwrap_err();
+        let Error::Database(e) = e else { panic!("{e}") };
+        let code = e.as_database_error().and_then(|e| e.code());
+        assert_eq!(code.as_deref(), Some("40001"), "{e}");
+        two.rollback().await.unwrap();
+        assert_eq!(list_of(&pool, t.equipment).await, [(a, 0), (b, 1), (c, 2)]);
+    }
 }
 
 #[sqlx::test]
@@ -1578,17 +1602,17 @@ async fn a_list_of_a_record_not_seen_is_left_as_it_is(pool: PgPool) {
     }
 }
 
-/// Returns once `n` connections to the test's database wait for a lock.
-async fn until_waiting(pool: &PgPool, n: i64) {
+/// Returns once a connection to the test's database waits for a lock.
+async fn until_waiting(pool: &PgPool) {
     for _ in 0..1000 {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity
-              WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock')",
         )
         .fetch_one(pool)
         .await
         .unwrap();
-        if waiting >= n {
+        if waits {
             return;
         }
         sqlx::query("SELECT pg_sleep(0.01)")
@@ -1596,7 +1620,7 @@ async fn until_waiting(pool: &PgPool, n: i64) {
             .await
             .unwrap();
     }
-    panic!("{n} writes do not wait for the first");
+    panic!("the second write does not wait for the first");
 }
 
 #[sqlx::test]

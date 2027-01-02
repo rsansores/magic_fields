@@ -329,12 +329,10 @@ impl Values {
     /// values again write nothing. Values put in another order are written
     /// over, place by place.
     ///
-    /// A write of such a field takes an advisory lock of the table and the
-    /// record, and locks the field's rows, until the transaction ends. At
-    /// `READ COMMITTED`, PostgreSQL's default, a second write waits for the
-    /// first and leaves its own values whole; at `REPEATABLE READ` it does
-    /// not see a row added since its own transaction began, and may leave it
-    /// there.
+    /// They are written place by place too when another transaction wrote the
+    /// field meanwhile, and at an isolation level above `READ COMMITTED`,
+    /// PostgreSQL's default. The rows of such a field are locked before
+    /// anything is written, those of the other fields as they are written.
     ///
     /// Only the fields in `changes` are checked, `required` too: a field
     /// left out keeps what the record holds, or stays without a value. An
@@ -537,14 +535,15 @@ impl Values {
         Ok(())
     }
 
-    /// The rows the fields of several values among `cells` hold, locked
-    /// until the transaction ends.
+    /// The rows the fields of several values among `cells` hold, in their
+    /// order, locked until the transaction ends. None when they cannot all be
+    /// known, and the fields are then written by place.
     ///
-    /// A read that waits for the rows of another writer answers with those
-    /// there were when it started: one that writer added is not among them.
-    /// So the writers of a record take turns at an advisory lock first, in a
-    /// statement of its own, and the read starts once the one before has
-    /// ended. The rows are locked too, for a writer that is not this crate.
+    /// A read that waits for another writer answers with the rows there were
+    /// when it started: one that writer added is not among them. The count, a
+    /// statement later, tells. Above `READ COMMITTED` no statement could, so
+    /// nothing is read there: writing a place over is what PostgreSQL refuses
+    /// when another transaction wrote it first.
     async fn lock(
         &self,
         conn: &mut PgConnection,
@@ -565,26 +564,32 @@ impl Values {
         if several.is_empty() {
             return Ok(held);
         }
-        sqlx::query(&format!(
-            "SELECT pg_advisory_xact_lock(\
-             hashtextextended($1::uuid::text, '{}'::regclass::oid::bigint))",
-            self.quoted
-        ))
-        .bind(owner)
-        .execute(&mut *conn)
-        .await?;
         let ids: Vec<Uuid> = several.keys().copied().collect();
-        let rows = sqlx::query(&format!(
-            "SELECT field_id, ordinal, {} FROM {} \
-             WHERE owner_id = $1 AND field_id = ANY($2) \
-             ORDER BY field_id, ordinal FOR UPDATE",
-            self.value_columns(),
+        let theirs = format!(
+            "FROM {} WHERE owner_id = $1 AND field_id = ANY($2)",
             self.quoted
+        );
+        let rows = sqlx::query(&format!(
+            "SELECT field_id, ordinal, {} {theirs} \
+                AND current_setting('transaction_isolation') = 'read committed' \
+              ORDER BY field_id, ordinal FOR UPDATE",
+            self.value_columns(),
         ))
         .bind(owner)
-        .bind(ids)
-        .fetch_all(conn)
+        .bind(&ids)
+        .fetch_all(&mut *conn)
         .await?;
+        if rows.is_empty() {
+            return Ok(held);
+        }
+        let there: i64 = sqlx::query_scalar(&format!("SELECT count(*) {theirs}"))
+            .bind(owner)
+            .bind(&ids)
+            .fetch_one(conn)
+            .await?;
+        if there != rows.len() as i64 {
+            return Ok(held);
+        }
         for row in rows {
             let field = several[&row.try_get::<Uuid, _>(0)?];
             let cell = match self.decode(&row, field) {
@@ -594,6 +599,10 @@ impl Values {
             };
             let ordinal: i16 = row.try_get(1)?;
             held.entry(field.id()).or_default().push((ordinal, cell));
+        }
+        // A row that moved while the read waited comes where it was.
+        for rows in held.values_mut() {
+            rows.sort_by_key(|(ordinal, _)| *ordinal);
         }
         Ok(held)
     }
