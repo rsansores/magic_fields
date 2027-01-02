@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4 — unreleased
+
+A value that stays in a field of several keeps its row, so that an audit of the table of values tells what a person did. No public item changes, nor any JSON, nor what `magic_fields_create_values` creates; a record reads back as it did, and a table created by an older version needs nothing.
+
+- **`Values::write`** wrote a multiple choice and several references place by place: with the first of five photos taken away, it wrote four rows over and deleted the last, which an audit trigger tells as four photos replaced. Now it deletes the rows of the values gone, each row whose place moved changes its `ordinal` alone (a statement each, so that no two rows hold one place on the way), and only the new values are inserted. The places are still 0 to n-1, and the same values again write no row.
+- Values put in another order are written place by place, as before, and so are a field whose rows hold another type than its definition's and a field of one value.
+- A write of a field of several values takes an advisory lock of the table and the record (`pg_advisory_xact_lock`), then reads and locks the field's rows (`FOR UPDATE`), until the transaction ends: of two writes at once the second waits for the first, whichever of the record's fields of several they write, and its values are left whole. A field cleared while another write added a value to it could keep that value; now it is left empty. This holds at `READ COMMITTED`, PostgreSQL's default. At `REPEATABLE READ` a write does not see a row another added since its own transaction began, and may leave it there where it failed to serialize before.
+- For an application with triggers of its own on the table: a value replaced by another is now a `DELETE` and an `INSERT` where it was an `UPDATE`, and an `UPDATE` may change `ordinal` and nothing else, which an audit may leave out of what it counts as an edit. A role granted `UPDATE` column by column needs `ordinal` among them.
+
 ## 0.1.3 — 2026-12-22
 
 What an application wiring the crate and the package would otherwise write itself: a field published in its OpenAPI document, a text read and a definition judged on the server as the browser does, a form that keeps an edit through a refetch, a cell in the host's own formats. It only adds: no JSON a value, a definition or a refusal of 0.1.2 reads or writes changes, nor what `magic_fields_create_values` creates; a caller of 0.1.2 compiles and behaves as before, but for one thing: the package's `definitionProblems` now reports a key longer than `MAX_KEY` (255) as `too_long`.

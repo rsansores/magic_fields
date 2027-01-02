@@ -1,6 +1,8 @@
 //! Reading and writing values, as the application's role, under its row
 //! security, triggers and columns.
 
+use std::collections::HashMap;
+
 use crate::common;
 
 use common::{as_tenant, flat_field, flat_option, flat_values, FlatDefinitions, FlatField};
@@ -1208,4 +1210,434 @@ async fn what_a_record_holds_and_how_many_hold_an_option_are_said(pool: PgPool) 
         "another tenant counts none of them"
     );
     assert!(!values.holds(&mut tx, t.equipment, size).await.unwrap());
+}
+
+/// Writes one field of a record, in a transaction of its own.
+async fn write_one(pool: &PgPool, tenant: Uuid, owner: Uuid, field: Uuid, value: Option<Value>) {
+    let mut tx = as_tenant(pool, tenant).await;
+    flat_values()
+        .write(&mut tx, &FlatDefinitions, owner, &[(field, value)])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The options or files a record holds, and their places.
+async fn list_of(pool: &PgPool, owner: Uuid) -> Vec<(Uuid, i16)> {
+    sqlx::query_as(
+        "SELECT coalesce(value_file_id, value_option_id), ordinal
+           FROM raw.equipment_values WHERE owner_id = $1 ORDER BY ordinal",
+    )
+    .bind(owner)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Every row written since the audit was last emptied, as its trigger saw
+/// it: the operation, the option or file, and its place.
+async fn audited(pool: &PgPool) -> Vec<(String, Uuid, i16)> {
+    sqlx::query_as(
+        "SELECT a.op, coalesce(a.row->>'value_file_id', a.row->>'value_option_id')::uuid,
+                (a.row->>'ordinal')::int2
+           FROM raw.audit a ORDER BY a.id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn empty_the_audit(pool: &PgPool) {
+    sqlx::query("TRUNCATE raw.audit")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn a_value_that_stays_in_a_list_keeps_its_row(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    // A key of the host's own, which says which row it is whatever it holds.
+    sqlx::query(
+        "ALTER TABLE raw.equipment_values ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let photos = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            reference_kind: Some("file"),
+            max_values: Some(5),
+            ..ff("Reference", "photos")
+        },
+    )
+    .await;
+    let tags = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            multi_value: true,
+            ..ff("List", "tags")
+        },
+    )
+    .await;
+    let letters = "abcdexy";
+    let mut ids: HashMap<(Uuid, char), Uuid> = HashMap::new();
+    for letter in letters.chars() {
+        let file = common::id();
+        sqlx::query("INSERT INTO raw.files (id, tenant_id) VALUES ($1, $2)")
+            .bind(file)
+            .bind(t.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        ids.insert((photos, letter), file);
+        let option = flat_option(&pool, t.id, tags, false).await;
+        ids.insert((tags, letter), option);
+    }
+    let list = |field: Uuid, of: &str| {
+        let held = of.chars().map(|letter| ids[&(field, letter)]);
+        let value = if field == photos {
+            Value::MultiReference(held.map(|id| Reference::new("file", id)).collect())
+        } else {
+            Value::MultiChoice(held.collect())
+        };
+        (!of.is_empty()).then_some(value)
+    };
+    let row_ids = |owner: Uuid| {
+        let pool = pool.clone();
+        async move {
+            let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT coalesce(value_file_id, value_option_id), id
+                   FROM raw.equipment_values WHERE owner_id = $1",
+            )
+            .bind(owner)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            rows.into_iter().collect::<HashMap<_, _>>()
+        }
+    };
+
+    // What is held, what is written, whether what stays keeps its order, and
+    // every row written: the operation, the value and the place it has then.
+    let cases: [(&str, &str, bool, &[&str]); 9] = [
+        // The first of five gone.
+        (
+            "abcde",
+            "bcde",
+            true,
+            &[
+                "DELETE a 0",
+                "UPDATE b 0",
+                "UPDATE c 1",
+                "UPDATE d 2",
+                "UPDATE e 3",
+            ],
+        ),
+        // The last gone.
+        ("abcde", "abcd", true, &["DELETE e 4"]),
+        // One put in the middle.
+        (
+            "abcd",
+            "abxcd",
+            true,
+            &["INSERT x 2", "UPDATE c 3", "UPDATE d 4"],
+        ),
+        // One in the place of another.
+        ("abc", "axc", true, &["DELETE b 1", "INSERT x 1"]),
+        // Some gone and some new at once: one row moves up, another down.
+        (
+            "abcde",
+            "xybe",
+            true,
+            &[
+                "DELETE a 0",
+                "DELETE c 2",
+                "DELETE d 3",
+                "INSERT x 0",
+                "INSERT y 1",
+                "UPDATE b 2",
+                "UPDATE e 3",
+            ],
+        ),
+        // All gone.
+        ("ab", "", true, &["DELETE a 0", "DELETE b 1"]),
+        // The same again.
+        ("abc", "abc", true, &[]),
+        // In another order, and in another order with some gone.
+        (
+            "abc",
+            "cab",
+            false,
+            &["UPDATE a 1", "UPDATE b 2", "UPDATE c 0"],
+        ),
+        (
+            "abcd",
+            "db",
+            false,
+            &["DELETE c 2", "DELETE d 3", "UPDATE b 1", "UPDATE d 0"],
+        ),
+    ];
+    for (before, after, in_order, writes) in cases {
+        for field in [photos, tags] {
+            let owner = common::id();
+            common::equipment(&pool, t.id, owner).await;
+            write_one(&pool, t.id, owner, field, list(field, before)).await;
+            let rows_before = row_ids(owner).await;
+            empty_the_audit(&pool).await;
+
+            write_one(&pool, t.id, owner, field, list(field, after)).await;
+
+            let expected: Vec<(Uuid, i16)> = after
+                .chars()
+                .map(|letter| ids[&(field, letter)])
+                .zip(0..)
+                .collect();
+            assert_eq!(
+                list_of(&pool, owner).await,
+                expected,
+                "{before} to {after}: its places from 0, with no gap"
+            );
+            let mut seen: Vec<String> = audited(&pool)
+                .await
+                .into_iter()
+                .map(|(op, id, place)| {
+                    let letter = letters.chars().find(|l| ids[&(field, *l)] == id);
+                    format!("{op} {} {place}", letter.unwrap())
+                })
+                .collect();
+            seen.sort();
+            assert_eq!(seen, writes, "{before} to {after}");
+            if in_order {
+                for (value, row) in row_ids(owner).await {
+                    assert!(
+                        rows_before.get(&value).is_none_or(|held| *held == row),
+                        "{before} to {after}: what stays is the same row"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[sqlx::test]
+async fn two_writes_of_a_list_at_once_leave_the_last_whole(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let tags = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            multi_value: true,
+            ..ff("List", "tags")
+        },
+    )
+    .await;
+    let option = || flat_option(&pool, t.id, tags, false);
+    let (a, b, c, d) = (
+        option().await,
+        option().await,
+        option().await,
+        option().await,
+    );
+    let list = |ids: &[Uuid]| (!ids.is_empty()).then(|| Value::MultiChoice(ids.to_vec()));
+    let values = flat_values();
+    let cases: [(&[Uuid], &[Uuid], &[Uuid]); 6] = [
+        // The first adds one at the place the second moves a row to.
+        (&[a, b], &[a, b, c], &[d, a, b]),
+        // The first takes one away, and the second keeps it.
+        (&[a, b, c], &[b, c], &[a, b, c, d]),
+        // The first writes every row anew.
+        (&[a, b], &[c, d], &[b]),
+        // Neither finds a row to wait for.
+        (&[], &[a, b, c], &[d]),
+        // The second clears the field, which the first adds one to.
+        (&[a, b], &[a, b, c], &[]),
+        // The second clears it, and the first writes every row anew.
+        (&[a, b], &[c, d], &[]),
+    ];
+    for (held, first, second) in cases {
+        let owner = common::id();
+        common::equipment(&pool, t.id, owner).await;
+        write_one(&pool, t.id, owner, tags, list(held)).await;
+
+        let mut one = as_tenant(&pool, t.id).await;
+        let mut two = as_tenant(&pool, t.id).await;
+        values
+            .write(&mut one, &FlatDefinitions, owner, &[(tags, list(first))])
+            .await
+            .unwrap();
+        let changes = [(tags, list(second))];
+        let (written, ()) = tokio::join!(
+            values.write(&mut two, &FlatDefinitions, owner, &changes),
+            async {
+                until_waiting(&pool, 1).await;
+                one.commit().await.unwrap();
+            }
+        );
+        written.unwrap();
+        two.commit().await.unwrap();
+
+        let expected: Vec<(Uuid, i16)> = second.iter().copied().zip(0..).collect();
+        assert_eq!(list_of(&pool, owner).await, expected);
+    }
+}
+
+#[sqlx::test]
+async fn a_list_cleared_and_written_while_another_write_ends_is_one_of_them(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let tags = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            multi_value: true,
+            ..ff("List", "tags")
+        },
+    )
+    .await;
+    let mut options = Vec::new();
+    for _ in 0..7 {
+        options.push(flat_option(&pool, t.id, tags, false).await);
+    }
+    let list = |ids: &[Uuid]| Some(Value::MultiChoice(ids.to_vec()));
+    write_one(&pool, t.id, t.equipment, tags, list(&options[..2])).await;
+
+    let mut first = as_tenant(&pool, t.id).await;
+    flat_values()
+        .write(
+            &mut first,
+            &FlatDefinitions,
+            t.equipment,
+            &[(tags, list(&options[2..4]))],
+        )
+        .await
+        .unwrap();
+    tokio::join!(
+        write_one(&pool, t.id, t.equipment, tags, None),
+        write_one(&pool, t.id, t.equipment, tags, list(&options[4..])),
+        async {
+            until_waiting(&pool, 2).await;
+            first.commit().await.unwrap();
+        }
+    );
+
+    let held = list_of(&pool, t.equipment).await;
+    let written: Vec<(Uuid, i16)> = options[4..].iter().copied().zip(0..).collect();
+    assert!(held.is_empty() || held == written, "{held:?}");
+}
+
+#[sqlx::test]
+async fn a_list_of_a_record_not_seen_is_left_as_it_is(pool: PgPool) {
+    common::flat(&pool).await;
+    // A host that hides its records, and leaves the table of values open.
+    sqlx::query("ALTER TABLE raw.equipment_values DISABLE ROW LEVEL SECURITY")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let t = common::tenant(&pool).await;
+    let other = common::tenant(&pool).await;
+    let tags = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            multi_value: true,
+            ..ff("List", "tags")
+        },
+    )
+    .await;
+    let (a, b) = (
+        flat_option(&pool, t.id, tags, false).await,
+        flat_option(&pool, t.id, tags, false).await,
+    );
+    let list = |ids: &[Uuid]| Some(Value::MultiChoice(ids.to_vec()));
+    write_one(&pool, t.id, t.equipment, tags, list(&[a, b])).await;
+
+    let definitions = InMemory(vec![Field::new(
+        tags,
+        "tags",
+        Rules::multi_choice([Choice::new(a), Choice::new(b)]),
+    )]);
+    let cases: [&[Uuid]; 3] = [&[a], &[b], &[a, b]];
+    for ids in cases {
+        let mut tx = as_tenant(&pool, other.id).await;
+        let e = flat_values()
+            .write(&mut tx, &definitions, t.equipment, &[(tags, list(ids))])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(e, Error::OwnerNotFound(id) if id == t.equipment),
+            "{e}"
+        );
+        tx.commit().await.unwrap();
+        assert_eq!(list_of(&pool, t.equipment).await, [(a, 0), (b, 1)]);
+    }
+}
+
+/// Returns once `n` connections to the test's database wait for a lock.
+async fn until_waiting(pool: &PgPool, n: i64) {
+    for _ in 0..1000 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= n {
+            return;
+        }
+        sqlx::query("SELECT pg_sleep(0.01)")
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    panic!("{n} writes do not wait for the first");
+}
+
+#[sqlx::test]
+async fn a_list_whose_type_changed_under_it_is_written_by_place(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let proof = flat_field(
+        &pool,
+        t.id,
+        FlatField {
+            multi_value: true,
+            ..ff("List", "proof")
+        },
+    )
+    .await;
+    let options = vec![
+        flat_option(&pool, t.id, proof, false).await,
+        flat_option(&pool, t.id, proof, false).await,
+    ];
+    let chosen = Value::MultiChoice(options.clone());
+    write_one(&pool, t.id, t.equipment, proof, Some(chosen)).await;
+    sqlx::query(
+        "UPDATE raw.custom_fields
+            SET field_type = 'Reference', multi_value = false, reference_kind = 'file', max_values = 5
+          WHERE id = $1",
+    )
+    .bind(proof)
+    .execute(&pool)
+    .await
+    .unwrap();
+    empty_the_audit(&pool).await;
+
+    let photo = Value::MultiReference(vec![Reference::new("file", t.file)]);
+    write_one(&pool, t.id, t.equipment, proof, Some(photo)).await;
+    assert_eq!(list_of(&pool, t.equipment).await, [(t.file, 0)]);
+    assert_eq!(
+        audited(&pool).await,
+        [
+            ("UPDATE".to_owned(), t.file, 0),
+            ("DELETE".to_owned(), options[1], 1),
+        ],
+        "the row at its place written over, the one past it deleted"
+    );
 }
