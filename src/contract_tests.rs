@@ -1231,15 +1231,15 @@ fn the_package_finds_the_problems_the_crate_finds() {
             field("size", Rules::choice([Choice::new(A), Choice::new(A)])),
         ),
         (
-            "a choice of more options than the most, one twice",
+            "a multiple choice of too many options, one twice, and its bounds past theirs",
             field(
-                "size",
-                Rules::choice(offered(MAX_OPTIONS).chain(offered(1))),
+                "tags",
+                multi(
+                    offered(MAX_OPTIONS).chain(offered(1)).collect(),
+                    Some(70),
+                    Some(65),
+                ),
             ),
-        ),
-        (
-            "a choice of the most options",
-            field("size", Rules::choice(offered(MAX_OPTIONS))),
         ),
         (
             "a multiple choice past the most",

@@ -18,7 +18,7 @@ export const MAX_KIND = 40
 /** The most characters a field's key may have. */
 export const MAX_KEY = 255
 /** The most options a choice or a multiple choice may offer, archived ones included. */
-export const MAX_OPTIONS = 500
+export const MAX_OPTIONS = 1000
 /** The most characters a pattern's source may have. */
 export const MAX_PATTERN = 1000
 /** The earliest date a field holds: 24 November 4714 BC. */

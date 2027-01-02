@@ -57,7 +57,7 @@
         "max": {
           "description": "The most the setting may be, for a setting that is too much\n(`too_long`): one of the crate's limits.",
           "format": "int32",
-          "maximum": 512,
+          "maximum": 1000,
           "minimum": 0,
           "type": "integer"
         },
@@ -662,7 +662,7 @@
           "items": {
             "$ref": "#/components/schemas/FieldChoice"
           },
-          "maxItems": 500,
+          "maxItems": 1000,
           "type": "array"
         },
         "type": {
@@ -833,7 +833,7 @@
           "items": {
             "$ref": "#/components/schemas/FieldChoice"
           },
-          "maxItems": 500,
+          "maxItems": 1000,
           "type": "array"
         },
         "type": {

@@ -2,10 +2,10 @@
 
 ## 0.1.5 — unreleased
 
-Two bounds a definition lacked. No JSON changes, nor what `magic_fields_create_values` creates; a value already held reads and is checked as it was.
+Two bounds a definition lacked. No JSON of a value or a refusal changes, nor what `magic_fields_create_values` creates; a caller of 0.1.4 compiles and behaves as before, but for one thing: a definition whose pattern holds U+0000 no longer reads.
 
-- **`MAX_OPTIONS`** (500): the most options a choice or a multiple choice may offer, archived ones included. A definition of more has the problem `too_long` of `options`, with its `max`, in `Field::problems()` and in the package's `definitionProblems`, and its other options' problems are not looked for. With the `utoipa` feature it is the `maxItems` of `options` in `FieldRulesChoice` and `FieldRulesMultiChoice`, which had none. The package exports it too.
-- **`Pattern::new`** refuses a source that holds U+0000 (`PatternError::Syntax`), and `definitionProblems` says `bad_pattern`: PostgreSQL keeps it in no text and in no `jsonb`, so such a pattern was accepted and then failed to be stored.
+- **`MAX_OPTIONS`** (1000): the most options a choice or a multiple choice may offer, archived ones included. A definition of more has the problem `too_long` of `options`, with its `max`, in `Field::problems()` and in the package's `definitionProblems`, which then look no further into the list. With the `utoipa` feature it is the `maxItems` of `options` in `FieldRulesChoice` and `FieldRulesMultiChoice`, which had none. The package exports it too. A definition stored with more still reads, and its values are checked as before; it is outside the published schema.
+- **`Pattern::new`** refuses a source that holds U+0000 (`PatternError::Syntax`), the package's `compilePattern` answers `null` for it and `definitionProblems` says `bad_pattern`: PostgreSQL keeps it in no text and in no `jsonb`, so such a pattern was accepted and then failed to be stored. The English words of `bad_pattern` are now "Not a pattern that can be used.", true of one too long as well.
 
 ## 0.1.4 — 2027-01-02
 

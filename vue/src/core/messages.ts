@@ -51,7 +51,7 @@ export const englishMessages: Messages = {
     min_above_max: 'The least is more than the most.',
     too_long: 'At most {max}.',
     bad_bound: 'Not a value of the type.',
-    bad_pattern: 'Not a pattern this browser can read.',
+    bad_pattern: 'Not a pattern that can be used.',
     no_options: 'A choice needs an option.',
     repeated_option: 'An option is there twice.',
     no_kind: 'A reference needs a kind.',
