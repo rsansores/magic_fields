@@ -1488,6 +1488,67 @@ async fn two_writes_of_a_list_at_once_leave_the_last_whole(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_list_another_writer_left_alone_keeps_its_rows(pool: PgPool) {
+    common::flat(&pool).await;
+    let t = common::tenant(&pool).await;
+    let list = |name| FlatField {
+        multi_value: true,
+        ..ff("List", name)
+    };
+    let tags = flat_field(&pool, t.id, list("tags")).await;
+    let parts = flat_field(&pool, t.id, list("parts")).await;
+    let mut ids = Vec::new();
+    for field in [tags, tags, parts, parts, parts] {
+        ids.push(flat_option(&pool, t.id, field, false).await);
+    }
+    let [a, b, x, y, z] = ids[..] else {
+        unreachable!()
+    };
+    let list = |ids: &[Uuid]| Some(Value::MultiChoice(ids.to_vec()));
+    write_one(&pool, t.id, t.equipment, tags, list(&[a])).await;
+    write_one(&pool, t.id, t.equipment, parts, list(&[x, y, z])).await;
+    empty_the_audit(&pool).await;
+
+    let values = flat_values();
+    let mut one = as_tenant(&pool, t.id).await;
+    let mut two = as_tenant(&pool, t.id).await;
+    values
+        .write(
+            &mut one,
+            &FlatDefinitions,
+            t.equipment,
+            &[(tags, list(&[a, b]))],
+        )
+        .await
+        .unwrap();
+    let changes = [(tags, list(&[b])), (parts, list(&[y, z]))];
+    let (written, ()) = tokio::join!(
+        values.write(&mut two, &FlatDefinitions, t.equipment, &changes),
+        async {
+            until_waiting(&pool).await;
+            one.commit().await.unwrap();
+        }
+    );
+    written.unwrap();
+    two.commit().await.unwrap();
+
+    let of_parts: Vec<(String, Uuid, i16)> = audited(&pool)
+        .await
+        .into_iter()
+        .filter(|(_, id, _)| [x, y, z].contains(id))
+        .collect();
+    let row = |op: &str, id, place| (op.to_owned(), id, place);
+    assert_eq!(
+        of_parts,
+        [
+            row("DELETE", x, 0),
+            row("UPDATE", y, 0),
+            row("UPDATE", z, 1)
+        ]
+    );
+}
+
+#[sqlx::test]
 async fn a_list_written_since_a_repeatable_read_began_is_a_serialization_failure(pool: PgPool) {
     common::flat(&pool).await;
     let t = common::tenant(&pool).await;

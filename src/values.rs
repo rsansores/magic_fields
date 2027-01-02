@@ -331,8 +331,10 @@ impl Values {
     ///
     /// They are written place by place too when another transaction wrote the
     /// field meanwhile, and at an isolation level above `READ COMMITTED`,
-    /// PostgreSQL's default. The rows of such a field are locked before
-    /// anything is written, those of the other fields as they are written.
+    /// PostgreSQL's default. The rows of such fields are locked before
+    /// anything is written, in the order of `changes`. A write at a higher
+    /// level does not see a value that one at `READ COMMITTED` added since its
+    /// own transaction began, and may leave it there.
     ///
     /// Only the fields in `changes` are checked, `required` too: a field
     /// left out keeps what the record holds, or stays without a value. An
@@ -536,14 +538,17 @@ impl Values {
     }
 
     /// The rows the fields of several values among `cells` hold, in their
-    /// order, locked until the transaction ends. None when they cannot all be
-    /// known, and the fields are then written by place.
+    /// order, locked until the transaction ends. A field whose rows cannot all
+    /// be known is left out, and then written by place.
     ///
     /// A read that waits for another writer answers with the rows there were
     /// when it started: one that writer added is not among them. The count, a
     /// statement later, tells. Above `READ COMMITTED` no statement could, so
-    /// nothing is read there: writing a place over is what PostgreSQL refuses
-    /// when another transaction wrote it first.
+    /// nothing is read there: writing every place over is what makes
+    /// PostgreSQL refuse the second of two such writes.
+    ///
+    /// The fields are locked in the order of the changes, so that one order
+    /// kept by the application is kept here.
     async fn lock(
         &self,
         conn: &mut PgConnection,
@@ -564,7 +569,11 @@ impl Values {
         if several.is_empty() {
             return Ok(held);
         }
-        let ids: Vec<Uuid> = several.keys().copied().collect();
+        let ids: Vec<Uuid> = cells
+            .iter()
+            .map(|(field, _)| field.id())
+            .filter(|id| several.contains_key(id))
+            .collect();
         let theirs = format!(
             "FROM {} WHERE owner_id = $1 AND field_id = ANY($2)",
             self.quoted
@@ -572,7 +581,7 @@ impl Values {
         let rows = sqlx::query(&format!(
             "SELECT field_id, ordinal, {} {theirs} \
                 AND current_setting('transaction_isolation') = 'read committed' \
-              ORDER BY field_id, ordinal FOR UPDATE",
+              ORDER BY array_position($2, field_id), ordinal FOR UPDATE",
             self.value_columns(),
         ))
         .bind(owner)
@@ -580,14 +589,6 @@ impl Values {
         .fetch_all(&mut *conn)
         .await?;
         if rows.is_empty() {
-            return Ok(held);
-        }
-        let there: i64 = sqlx::query_scalar(&format!("SELECT count(*) {theirs}"))
-            .bind(owner)
-            .bind(&ids)
-            .fetch_one(conn)
-            .await?;
-        if there != rows.len() as i64 {
             return Ok(held);
         }
         for row in rows {
@@ -600,6 +601,16 @@ impl Values {
             let ordinal: i16 = row.try_get(1)?;
             held.entry(field.id()).or_default().push((ordinal, cell));
         }
+        let counts: HashMap<Uuid, i64> = sqlx::query_as(&format!(
+            "SELECT field_id, count(*) {theirs} GROUP BY field_id"
+        ))
+        .bind(owner)
+        .bind(&ids)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect();
+        held.retain(|field, rows| counts.get(field) == Some(&(rows.len() as i64)));
         // A row that moved while the read waited comes where it was.
         for rows in held.values_mut() {
             rows.sort_by_key(|(ordinal, _)| *ordinal);
